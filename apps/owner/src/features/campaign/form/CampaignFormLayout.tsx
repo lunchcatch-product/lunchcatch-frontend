@@ -186,14 +186,20 @@ export const CampaignFormLayout = () => {
       );
     }
 
-    // 남은 단계는 2단계 포스터다. 저장한 슬롯을 다음 저장의 기준으로 쓰게 폼에 넣는다
+    // 남은 단계는 2단계 포스터다. 저장한 슬롯을 다음 저장의 기준으로 쓰게 폼에 넣는다.
+    // 응답을 기다리는 동안 문구를 더 고쳤으면 그 문구는 남긴다
+    const sentText = values.poster?.text;
     const result = await savePosterStep(campaignId, values.poster);
 
     if (!result.ok) {
       return result;
     }
 
-    setPoster(result.data);
+    setPoster((prev) =>
+      prev && prev.text !== sentText
+        ? { ...result.data, text: prev.text }
+        : result.data,
+    );
 
     return { ok: true, data: campaignId };
   };
