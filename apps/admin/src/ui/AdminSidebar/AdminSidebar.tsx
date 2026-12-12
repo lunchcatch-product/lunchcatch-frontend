@@ -2,7 +2,6 @@ import { type ComponentType, type SVGProps, useRef, useState } from 'react';
 import type { Theme } from '@repo/ui';
 import {
   CircleDollarSign,
-  FileText,
   LayoutDashboard,
   LogOut,
   Megaphone,
@@ -42,7 +41,6 @@ export interface AdminSidebarProps {
 const defaultNavigationItems: AdminNavigationItem[] = [
   { icon: LayoutDashboard, id: 'dashboard', label: '대시보드' },
   { icon: Megaphone, id: 'campaign', label: '캠페인 관리' },
-  { icon: FileText, id: 'template', label: '템플릿 관리' },
   { icon: CircleDollarSign, id: 'settlement', label: '포인트/정산 관리' },
   { icon: ShieldAlert, id: 'fraud', label: '부정 관리' },
   { icon: Users, id: 'member', label: '회원 관리' },

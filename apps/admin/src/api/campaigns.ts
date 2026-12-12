@@ -40,7 +40,6 @@ export interface CampaignStatusLog {
 }
 export interface CampaignPoster {
   posterId: number;
-  templateId: number;
   title: string;
   html: string;
 }
@@ -92,7 +91,6 @@ const isStatusLog = (value: unknown): value is CampaignStatusLog =>
 const isPoster = (value: unknown): value is CampaignPoster =>
   isRecord(value) &&
   isId(value.posterId) &&
-  isId(value.templateId) &&
   typeof value.title === 'string' &&
   typeof value.html === 'string';
 const isCampaignDetail = (value: unknown): value is AdminCampaignDetail =>

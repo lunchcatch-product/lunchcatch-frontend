@@ -1,7 +1,6 @@
 export const adminNavigationPaths: Record<string, string> = {
   dashboard: '/dashboard',
   campaign: '/campaigns',
-  template: '/templates',
   settlement: '/settlements',
   member: '/members',
   fraud: '/fraud',
