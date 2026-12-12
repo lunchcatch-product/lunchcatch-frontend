@@ -6,6 +6,7 @@ import {
   isPosterComplete,
   type PosterResponse,
   type PosterTextPatch,
+  toCampaignPoster,
 } from './poster';
 import { getKstToday, splitPeriod } from './report';
 import { getMyStore } from './store';
@@ -951,18 +952,19 @@ const POSTER_TEXT_MESSAGES: Record<string, string> = {
   'CAMPAIGN-006': NOT_EDITABLE_MESSAGE,
 };
 
-// 저장된 포스터의 가게명과 할인 문구를 고친다. 바꾼 필드만 보내고, 시간과 이미지는 고칠 수 없다
+// 저장된 포스터의 가게명과 할인 문구를 고친다. 바꾼 필드만 보내고, 시간과 이미지는 고칠 수 없다.
+// 응답의 슬롯이 다음 저장에서 견줄 기준이 되도록 저장된 포스터를 돌려준다
 const updatePosterText = async (
   id: string,
   patch: PosterTextPatch,
-): Promise<ApiResult<null>> => {
+): Promise<ApiResult<CampaignPoster>> => {
   try {
-    await request<PosterResponse>(
+    const response = await request<PosterResponse>(
       `/v1/owner/campaigns/${encodeURIComponent(id)}/poster`,
       { method: 'PATCH', body: patch },
     );
 
-    return { ok: true, data: null };
+    return { ok: true, data: toCampaignPoster(response) };
   } catch (error) {
     if (!(error instanceof ApiError)) {
       return { ok: false };
@@ -977,18 +979,19 @@ const updatePosterText = async (
 };
 
 // 등록 2단계 포스터 저장. 포스터는 생성이 끝날 때 서버가 이미 저장했으므로, 고친 문구 중 서버에 저장된 슬롯 값과
-// 다른 필드만 수정한다. 바뀐 것이 없으면 요청을 보내지 않는다. 등록 화면이 DRAFT인지 확인한 뒤에 부른다
+// 다른 필드만 수정한다. 바뀐 것이 없으면 요청을 보내지 않는다. 등록 화면이 DRAFT인지 확인한 뒤에 부른다.
+// 저장한 뒤의 포스터를 돌려줘 폼이 그 슬롯을 다음 저장의 기준으로 쓰게 한다
 export const savePosterStep = async (
   id: string,
   poster: CampaignPoster | null,
-): Promise<ApiResult<null>> => {
+): Promise<ApiResult<CampaignPoster>> => {
   if (!poster || !isPosterComplete(poster)) {
     return { ok: false, message: POSTER_REQUIRED_MESSAGE };
   }
 
   const patch = getPosterTextPatch(poster.text, poster.slots);
 
-  return patch ? updatePosterText(id, patch) : { ok: true, data: null };
+  return patch ? updatePosterText(id, patch) : { ok: true, data: poster };
 };
 
 // 상태를 바꾸는 점주 처리. 요청 본문 없이 보내고, 이미 바뀐 상태면 서버가 다시 성공으로 돌려준다

@@ -11,6 +11,7 @@ import {
   savePosterStep,
   saveTargetStep,
 } from '@owner/api/campaign';
+import { type CampaignPoster, toPosterTextValues } from '@owner/api/poster';
 import type { ApiResult } from '@owner/api/types';
 import { StepActionBar } from '@owner/ui/StepActionBar/StepActionBar';
 import { StepIndicator } from '@owner/ui/StepIndicator/StepIndicator';
@@ -32,6 +33,16 @@ import {
 } from './useReviewBalance';
 
 const SAVE_FAILED_MESSAGE = '잠시 후 다시 시도해 주세요.';
+
+// 확인 단계에서 수정하다 돌아오면 저장하지 않은 문구만 되돌린다. 그사이 생성이 끝나 서버의 포스터가 바뀌었으면
+// 서버가 이미 저장한 그 포스터를 두고, 문구는 서버에 저장된 값으로 되돌린다
+const restorePosterBeforeEdit = (
+  before: CampaignPoster | null,
+  current: CampaignPoster | null,
+) =>
+  current && current.html !== before?.html
+    ? { ...current, text: toPosterTextValues(current.slots) }
+    : before;
 
 interface ActionError {
   title: string;
@@ -87,7 +98,9 @@ export const CampaignFormLayout = () => {
       updateStepValues('coupon', valuesBeforeEdit.coupon);
       updateStepValues('target', valuesBeforeEdit.target);
       updateStepValues('budget', valuesBeforeEdit.budget);
-      setPoster(valuesBeforeEdit.poster);
+      setPoster(
+        restorePosterBeforeEdit(valuesBeforeEdit.poster, values.poster),
+      );
     }
   }, [isEditingFromReview, isReview, setPoster, updateStepValues, values]);
 
@@ -173,10 +186,16 @@ export const CampaignFormLayout = () => {
       );
     }
 
-    // 남은 단계는 2단계 포스터다
+    // 남은 단계는 2단계 포스터다. 저장한 슬롯을 다음 저장의 기준으로 쓰게 폼에 넣는다
     const result = await savePosterStep(campaignId, values.poster);
 
-    return result.ok ? { ok: true, data: campaignId } : result;
+    if (!result.ok) {
+      return result;
+    }
+
+    setPoster(result.data);
+
+    return { ok: true, data: campaignId };
   };
 
   const requestActivation = async () => {

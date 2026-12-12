@@ -45,6 +45,7 @@ import {
   clearPendingPosterGeneration,
   readPendingPosterGeneration,
   savePendingPosterGeneration,
+  subscribePendingPosterGeneration,
 } from '../posterGenerationStorage';
 import { PosterTextFields } from '../PosterTextFields';
 import { useCampaignForm } from '../useCampaignForm';
@@ -298,6 +299,20 @@ export const PosterStep = () => {
       ignore = true;
     };
   }, [storeRequestId]);
+
+  // 다른 단계에 다녀오는 사이 앞 화면이 보낸 요청의 응답이 오면 이 화면이 이어서 조회한다.
+  // 이 화면이 보낸 요청이면 요청 함수가 바로 뒤에 같은 값으로 다시 바꾼다
+  useEffect(
+    () =>
+      subscribePendingPosterGeneration(campaignId, (generationId) =>
+        setGeneration((prev) =>
+          prev.status === 'idle' || prev.status === 'requesting'
+            ? { status: 'running', generationId }
+            : prev,
+        ),
+      ),
+    [campaignId],
+  );
 
   const runningGenerationId =
     generation.status === 'running' ? generation.generationId : null;
