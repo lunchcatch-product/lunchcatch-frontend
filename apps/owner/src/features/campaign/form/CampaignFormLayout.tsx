@@ -73,6 +73,8 @@ export const CampaignFormLayout = () => {
   const [actionError, setActionError] = useState<ActionError>();
   // 확인 단계에서 수정하러 들어갈 때의 값. 저장하지 않고 확인 단계로 돌아오면 이 값으로 되돌린다
   const valuesBeforeEditRef = useRef<CampaignValues | null>(null);
+  // 쿠폰 저장 뒤 포스터 재조회의 순번이다. 더 새 조회가 시작됐으면 먼저 시작한 조회의 결과는 버린다
+  const posterRefillSeqRef = useRef(0);
 
   const currentIndex = campaignSteps.findIndex(
     (step) => getCampaignEditPath(campaignId, step) === pathname,
@@ -181,9 +183,15 @@ export const CampaignFormLayout = () => {
       // 다시 채운 포스터는 이미 서버에 저장돼 있으므로 불러오지 못해도 저장 결과는 바꾸지 않는다
       if (result.ok && values.poster) {
         const startedFrom = values.poster;
+        posterRefillSeqRef.current += 1;
+        const seq = posterRefillSeqRef.current;
 
         void getCampaignPoster(result.data).then((refilled) => {
-          if (!refilled.ok || !refilled.data) {
+          if (
+            seq !== posterRefillSeqRef.current ||
+            !refilled.ok ||
+            !refilled.data
+          ) {
             return;
           }
 
