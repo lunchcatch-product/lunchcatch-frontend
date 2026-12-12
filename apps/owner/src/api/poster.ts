@@ -287,11 +287,12 @@ export const getCampaignPoster = async (
 // 포스터 생성 (docs/requirements-owner.md "포스터 생성").
 // 서버는 요청을 저장하고 바로 응답하며, 이미지는 서버가 따로 만든다. 끝났는지는 상태 조회로 확인한다
 
-// 음식 사진과 매장 사진은 각각 1장 이상, 합쳐 5장까지다
+// 음식 사진은 1장에서 3장까지, 매장 사진은 1장에서 2장까지다
 export const POSTER_PHOTO_RULES = {
   minFoodCount: 1,
+  maxFoodCount: 3,
   minVenueCount: 1,
-  maxTotalCount: 5,
+  maxVenueCount: 2,
 } as const;
 
 // 원하는 분위기 문구는 선택이고 100자까지다. 글자 수는 코드 포인트로 센다
@@ -352,7 +353,8 @@ const POSTER_GENERATION_REQUEST_MESSAGES: Record<string, string> = {
   'POSTER-025':
     '분위기 문구에 전화번호, 이메일 같은 개인 정보는 적을 수 없습니다.',
   'POSTER-028': '이미 포스터를 만들고 있어요. 끝난 뒤에 다시 만들어 주세요.',
-  'POSTER-030': '음식 사진과 매장 사진을 1장 이상씩, 합쳐 5장까지 올려 주세요.',
+  'POSTER-030':
+    '음식 사진은 1장에서 3장까지, 매장 사진은 1장에서 2장까지 올려 주세요.',
 };
 
 // 생성 요청을 보낸다. 요청 한도(429)를 넘으면 다시 보낼 수 있을 때까지 남은 초를 함께 돌려준다

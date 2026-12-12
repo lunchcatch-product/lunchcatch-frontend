@@ -116,8 +116,8 @@ const FieldGroup = ({ children, description, legend }: FieldGroupProps) => (
 interface PhotoPickerProps {
   label: string;
   photos: PosterPhoto[];
-  // 더 고를 수 있는 장 수. 0이면 추가 칸을 숨긴다
-  remaining: number;
+  // 이 묶음에 올릴 수 있는 장 수. 다 차면 추가 칸을 숨긴다
+  maxCount: number;
   disabled: boolean;
   onAdd: (files: File[]) => void;
   onRemove: (id: string) => void;
@@ -128,14 +128,15 @@ interface PhotoPickerProps {
 const PhotoPicker = ({
   disabled,
   label,
+  maxCount,
   onAdd,
   onRemove,
   onRetry,
   photos,
-  remaining,
 }: PhotoPickerProps) => {
   const errorId = useId();
   const [fileError, setFileError] = useState<string>();
+  const remaining = maxCount - photos.length;
 
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []);
@@ -150,7 +151,7 @@ const PhotoPicker = ({
     setFileError(
       error ??
         (files.length > remaining
-          ? `사진은 모두 합쳐 ${POSTER_PHOTO_RULES.maxTotalCount}장까지 올릴 수 있어요`
+          ? `${label}은 ${maxCount}장까지 올릴 수 있어요`
           : undefined),
     );
 
@@ -406,7 +407,6 @@ export const PosterStep = () => {
     generation.status === 'requesting' || generation.status === 'running';
   const foodPhotos = photos.filter(({ role }) => role === 'food');
   const venuePhotos = photos.filter(({ role }) => role === 'venue');
-  const remaining = POSTER_PHOTO_RULES.maxTotalCount - photos.length;
   const isUploading = photos.some(
     ({ image }) => image.status === 'selected' || image.status === 'uploading',
   );
@@ -498,29 +498,32 @@ export const PosterStep = () => {
   return (
     <div className="flex flex-col gap-8 px-page">
       <FieldGroup
-        description="음식 사진과 매장 사진을 1장 이상씩, 합쳐 5장까지 올려 주세요. 사진을 바탕으로 포스터 이미지를 새로 만들어요."
+        description={`1장에서 ${POSTER_PHOTO_RULES.maxFoodCount}장까지 올려 주세요. 사진을 바탕으로 포스터 이미지를 새로 만들어요.`}
         legend="음식 사진"
       >
         <PhotoPicker
           disabled={isGenerating}
           label="음식 사진"
+          maxCount={POSTER_PHOTO_RULES.maxFoodCount}
           onAdd={(files) => addPhotos('food', files)}
           onRemove={removePhoto}
           onRetry={(photo) => void uploadPhoto(photo)}
           photos={foodPhotos}
-          remaining={remaining}
         />
       </FieldGroup>
 
-      <FieldGroup legend="매장 사진">
+      <FieldGroup
+        description={`1장에서 ${POSTER_PHOTO_RULES.maxVenueCount}장까지 올려 주세요.`}
+        legend="매장 사진"
+      >
         <PhotoPicker
           disabled={isGenerating}
           label="매장 사진"
+          maxCount={POSTER_PHOTO_RULES.maxVenueCount}
           onAdd={(files) => addPhotos('venue', files)}
           onRemove={removePhoto}
           onRetry={(photo) => void uploadPhoto(photo)}
           photos={venuePhotos}
-          remaining={remaining}
         />
       </FieldGroup>
 
