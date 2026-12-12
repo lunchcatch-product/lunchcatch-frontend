@@ -1,6 +1,6 @@
 # 런치캐치 관리자
 
-런치캐치 운영자를 위한 관리자 웹 애플리케이션입니다. AI와 대화하며 광고 포스터 템플릿을 제작하고, 캠페인·회원·결제·포인트·정산 및 부정 노출을 관리합니다.
+런치캐치 운영자를 위한 관리자 웹 애플리케이션입니다. 캠페인·회원·결제·포인트·정산 및 부정 노출을 관리합니다.
 
 [프로젝트 README](../../README.md) · [개발 서버](https://admin.dev.lunchcatch.com)
 
@@ -18,7 +18,6 @@
 | 메뉴 | 주요 기능 |
 | --- | --- |
 | 대시보드 | 매출·회원·캠페인 지표와 추이, 이전 기간 비교 |
-| 템플릿 관리 | AI 채팅·요소 선택으로 생성·수정, 버전 관리, 게시·재게시 |
 | 캠페인 관리 | 캠페인 검색·필터, 상세 정보·실적·상태 이력 조회 |
 | 포인트 / 정산 관리 | 정산 불일치 정정·종결, 포인트 조정, 결제·환불·충전 정책 관리 |
 | 회원 관리 | 점주·사용자 목록과 가입 정보·계정 상태 조회 |
@@ -47,16 +46,6 @@
 ![사용자 현황 대시보드의 이용 지표와 회원 추이](./docs/screenshots/dashboard-members.png)
 
 </details>
-
-### 템플릿 관리와 편집
-
-템플릿을 검색하고 게시·활성 상태와 최종 수정 정보를 확인합니다.
-
-![템플릿 검색·정렬·상태 필터와 포스터 미리보기 목록](./docs/screenshots/templates.png)
-
-AI 대화, 포스터 미리보기, HTML 코드를 함께 보며 편집합니다.
-
-![대화 이력과 포스터 미리보기·HTML 코드가 나란히 배치된 템플릿 편집기](./docs/screenshots/template-editor.png)
 
 ### 다른 관리 화면
 
@@ -121,7 +110,7 @@ AI 대화, 포스터 미리보기, HTML 코드를 함께 보며 편집합니다.
 | 개발·빌드 | Vite 8, pnpm Workspaces, Turborepo |
 | 스타일·공통 컴포넌트 | Tailwind CSS, `@repo/ui`, Lucide React |
 | API·상태 | Fetch API, React Hooks, Context, URL 쿼리 |
-| Markdown·목록 렌더링 | React Markdown, remark-gfm, TanStack Virtual |
+| 목록 렌더링 | TanStack Virtual |
 | 코드 검사·테스트 | TypeScript, ESLint, Prettier, Node.js Test Runner, Storybook |
 
 ## 로컬 실행

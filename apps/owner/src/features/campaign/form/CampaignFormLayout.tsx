@@ -11,7 +11,11 @@ import {
   savePosterStep,
   saveTargetStep,
 } from '@owner/api/campaign';
-import { isPosterComplete } from '@owner/api/poster';
+import {
+  type CampaignPoster,
+  getCampaignPoster,
+  toPosterTextValues,
+} from '@owner/api/poster';
 import type { ApiResult } from '@owner/api/types';
 import { StepActionBar } from '@owner/ui/StepActionBar/StepActionBar';
 import { StepIndicator } from '@owner/ui/StepIndicator/StepIndicator';
@@ -33,8 +37,16 @@ import {
 } from './useReviewBalance';
 
 const SAVE_FAILED_MESSAGE = '잠시 후 다시 시도해 주세요.';
-const POSTER_REFRESH_FAILED_MESSAGE =
-  '바꾼 내용을 포스터에 반영하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+
+// 확인 단계에서 수정하다 돌아오면 저장하지 않은 문구만 되돌린다. 그사이 생성이 끝나 서버의 포스터가 바뀌었으면
+// 서버가 이미 저장한 그 포스터를 두고, 문구는 서버에 저장된 값으로 되돌린다
+const restorePosterBeforeEdit = (
+  before: CampaignPoster | null,
+  current: CampaignPoster | null,
+) =>
+  current && current.html !== before?.html
+    ? { ...current, text: toPosterTextValues(current.slots) }
+    : before;
 
 interface ActionError {
   title: string;
@@ -61,6 +73,8 @@ export const CampaignFormLayout = () => {
   const [actionError, setActionError] = useState<ActionError>();
   // 확인 단계에서 수정하러 들어갈 때의 값. 저장하지 않고 확인 단계로 돌아오면 이 값으로 되돌린다
   const valuesBeforeEditRef = useRef<CampaignValues | null>(null);
+  // 쿠폰 저장 뒤 포스터 재조회의 순번이다. 더 새 조회가 시작됐으면 먼저 시작한 조회의 결과는 버린다
+  const posterRefillSeqRef = useRef(0);
 
   const currentIndex = campaignSteps.findIndex(
     (step) => getCampaignEditPath(campaignId, step) === pathname,
@@ -90,7 +104,9 @@ export const CampaignFormLayout = () => {
       updateStepValues('coupon', valuesBeforeEdit.coupon);
       updateStepValues('target', valuesBeforeEdit.target);
       updateStepValues('budget', valuesBeforeEdit.budget);
-      setPoster(valuesBeforeEdit.poster);
+      setPoster(
+        restorePosterBeforeEdit(valuesBeforeEdit.poster, values.poster),
+      );
     }
   }, [isEditingFromReview, isReview, setPoster, updateStepValues, values]);
 
@@ -154,34 +170,58 @@ export const CampaignFormLayout = () => {
     return { ok: true, data: campaignId };
   };
 
-  // 서버는 포스터를 만들 때 할인 내용과 시간을 쿠폰 조건(1단계)으로 채운다. 1단계를 고쳐 저장한 뒤
-  // 같은 템플릿과 이미지로 포스터를 다시 만들어 덮어써야 포스터에 반영된다. 아직 포스터가 없으면 건너뛴다
-  const refreshPoster = async (
-    saved: ApiResult<string>,
-  ): Promise<ApiResult<string>> => {
-    if (!saved.ok || !isPosterComplete(values.poster)) {
-      return saved;
-    }
-
-    const posterResult = await savePosterStep(saved.data, values.poster);
-
-    return posterResult.ok
-      ? saved
-      : {
-          ok: false,
-          message: posterResult.message ?? POSTER_REFRESH_FAILED_MESSAGE,
-        };
-  };
-
   // 단계 값을 저장하고 이어 갈 캠페인 ID를 돌려준다. 1단계는 서버가 DRAFT의 ID를 정한다
   const saveCurrentStep = async (
     stepKey: CampaignStepKey,
   ): Promise<ApiResult<string>> => {
     if (stepKey === 'coupon') {
-      const saved = await saveCouponStep(values.coupon);
+      // 저장하는 동안 먼저 시작한 조회가 도착해도 반영하지 않게 저장 전에 순번을 올린다
+      posterRefillSeqRef.current += 1;
+      const result = await saveCouponStep(values.coupon);
 
-      // 차례로 밟아 갈 때는 바로 다음 2단계에서 포스터를 저장하므로, 확인 단계에서 들어왔을 때만 다시 만든다
-      return isEditingFromReview ? refreshPoster(saved) : saved;
+      // 서버는 쿠폰 조건을 저장하면서 생성 포스터의 할인과 시간 글자를 새 조건으로 다시 채운다.
+      // 폼에 포스터가 있으면 그 포스터를 다시 불러와, 옛 슬롯과 견주는 안내와 다음 저장의 기준이 새 값을 쓰게 한다.
+      // 저장 흐름과 단계 이동은 기다리지 않는다. 기다리는 동안 이전 버튼을 눌러도 뒤늦게 이동이 다시 일어나지 않게 하기 위해서다.
+      // 저장이 실패해도 이 저장 때문에 버려진 앞선 조회가 있을 수 있어 같은 캠페인의 포스터를 다시 불러온다.
+      // 다시 채운 포스터는 이미 서버에 저장돼 있으므로 불러오지 못해도 저장 결과는 바꾸지 않는다
+      if (values.poster) {
+        const startedFrom = values.poster;
+        const seq = posterRefillSeqRef.current;
+
+        void getCampaignPoster(result.ok ? result.data : campaignId).then(
+          (refilled) => {
+            if (
+              seq !== posterRefillSeqRef.current ||
+              !refilled.ok ||
+              !refilled.data
+            ) {
+              return;
+            }
+
+            const { poster } = refilled.data;
+
+            // 조회를 시작한 뒤 문구 저장이나 생성 완료로 포스터(ID, HTML, 슬롯)가 이미 바뀌었으면 늦게 온 조회로 덮지 않는다.
+            // 아직 저장하지 않고 고친 문구가 있으면 그 문구는 남긴다
+            setPoster((prev) => {
+              if (
+                !prev ||
+                prev.posterId !== startedFrom.posterId ||
+                prev.html !== startedFrom.html ||
+                JSON.stringify(prev.slots) !== JSON.stringify(startedFrom.slots)
+              ) {
+                return prev;
+              }
+
+              return JSON.stringify(prev.text) !==
+                JSON.stringify(toPosterTextValues(prev.slots))
+                ? { ...poster, text: prev.text }
+                : poster;
+            });
+          },
+        );
+      }
+
+      return result;
     }
 
     if (stepKey === 'target') {
@@ -198,10 +238,22 @@ export const CampaignFormLayout = () => {
       );
     }
 
-    // 남은 단계는 2단계 포스터다
+    // 남은 단계는 2단계 포스터다. 저장한 슬롯을 다음 저장의 기준으로 쓰게 폼에 넣는다.
+    // 응답을 기다리는 동안 문구를 더 고쳤으면 그 문구는 남긴다
+    const sentText = values.poster?.text;
     const result = await savePosterStep(campaignId, values.poster);
 
-    return result.ok ? { ok: true, data: campaignId } : result;
+    if (!result.ok) {
+      return result;
+    }
+
+    setPoster((prev) =>
+      prev && prev.text !== sentText
+        ? { ...result.data, text: prev.text }
+        : result.data,
+    );
+
+    return { ok: true, data: campaignId };
   };
 
   const requestActivation = async () => {

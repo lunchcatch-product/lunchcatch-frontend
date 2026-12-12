@@ -11,10 +11,8 @@
     "typecheck": "tsc -b",
     "test:auth": "node --test scripts/test-auth-session.mjs",
     "test:api": "node --test scripts/test-api-responses.mjs",
-    "test:selection": "node --test scripts/test-template-selection.mjs",
     "test:dashboard": "node --test scripts/test-dashboard-links.mjs",
-    "test": "node --test \"scripts/test-*.mjs\"",
-    "test:chat": "node --test scripts/test-template-chat.mjs"
+    "test": "node --test \"scripts/test-*.mjs\""
   },
   "dependencies": {
     "@repo/ui": "workspace:*",
@@ -23,9 +21,7 @@
     "lucide-react": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "react-markdown": "catalog:",
-    "react-router": "catalog:",
-    "remark-gfm": "catalog:"
+    "react-router": "catalog:"
   },
   "devDependencies": {
     "@babel/core": "catalog:",

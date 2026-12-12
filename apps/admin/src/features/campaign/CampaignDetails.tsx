@@ -194,9 +194,6 @@ export const CampaignDetails = ({ campaignId }: { campaignId: string }) => {
               <DetailItem label="포스터 ID">
                 {campaign.poster.posterId}
               </DetailItem>
-              <DetailItem label="템플릿 ID">
-                {campaign.poster.templateId}
-              </DetailItem>
             </dl>
             {/* 서버 HTML은 부모 문서에 삽입하지 않고 스크립트·폼 실행이 차단된 iframe에서 표시한다. */}
             <iframe

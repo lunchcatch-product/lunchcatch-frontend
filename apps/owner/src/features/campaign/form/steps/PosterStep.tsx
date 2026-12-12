@@ -2,42 +2,56 @@ import {
   type ChangeEvent,
   type ReactNode,
   useEffect,
+  useEffectEvent,
   useId,
   useState,
 } from 'react';
-import { Camera, Check, Info, RotateCw } from 'lucide-react';
+import { Button } from '@repo/ui';
+import { Info, Plus, RotateCw, TriangleAlert, X } from 'lucide-react';
 
 import type { CouponStepValues } from '@owner/api/campaign';
 import {
   type ImageValue,
   isImageOfFile,
-  toSavedImage,
-  type UploadableImage,
   uploadImage,
 } from '@owner/api/imageUpload';
 import {
   type CampaignPoster,
-  getPosterTemplates,
-  getTemplateFontSizes,
+  countPosterTextLength,
+  getCampaignPoster,
+  getPosterGeneration,
+  getPosterGenerationFailureMessage,
+  isPosterGenerationDone,
   joinDiscountText,
+  POSTER_GENERATION_POLL_INTERVAL_MS,
+  POSTER_PHOTO_RULES,
+  POSTER_PROMPT_MAX_LENGTH,
   POSTER_TEXT_RULES,
   type PosterSlotValues,
-  type PosterTemplate,
   type PosterTextValues,
   preparePosterImageUpload,
+  requestPosterGeneration,
   toPosterTextInput,
+  toPosterTextValues,
 } from '@owner/api/poster';
 import { getMyStore, type MyStore, type StoreMenu } from '@owner/api/store';
+import { FilePreviewImage } from '@owner/ui/FilePreviewImage/FilePreviewImage';
 import { ACCEPTED_IMAGE_TYPES, getImageFileError } from '@owner/ui/imageFile';
 import { SkeletonBlock } from '@owner/ui/SkeletonBlock/SkeletonBlock';
 import { StatusMessage } from '@owner/ui/StatusMessage/StatusMessage';
 
 import { PosterPreview } from '../../PosterPreview';
+import {
+  clearPendingPosterGeneration,
+  readPendingPosterGeneration,
+  savePendingPosterGeneration,
+  subscribePendingPosterGeneration,
+} from '../posterGenerationStorage';
 import { PosterTextFields } from '../PosterTextFields';
 import { useCampaignForm } from '../useCampaignForm';
 
-const THUMBNAIL_WIDTH = 96;
-// 미리보기 글은 서버가 포스터를 만들 때 채우는 형식을 따른다 (예: 전체 메뉴 1000원 할인, 매일 11:30 ~ 15:00)
+// 할인 기본 문구는 서버가 포스터를 만들 때 채우는 형식을 따른다 (예: 전체 메뉴 1000원 할인).
+// 포스터를 만든 뒤 쿠폰 조건이 바뀌었는지 견줄 때 쓴다
 const toPosterDiscountText = (
   { discountTarget, discountType, discountValue, menuId }: CouponStepValues,
   menus: StoreMenu[],
@@ -61,45 +75,24 @@ const toPosterPeriod = ({
 }: Pick<CouponStepValues, 'usableFrom' | 'usableUntil'>) =>
   `매일 ${usableFrom} ~ ${usableUntil}`;
 
-// 이미지를 올리기 전 포스터의 이미지 자리에 넣는 안내 그림. 미리보기 iframe은 sandbox라 data 주소로 넘긴다
-const IMAGE_PLACEHOLDER_URL = `data:image/svg+xml,${encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200">' +
-    '<rect x="2" y="2" width="316" height="196" rx="14" fill="#ffffff" fill-opacity="0.75" stroke="#7a716a" stroke-width="2" stroke-dasharray="8 6"/>' +
-    '<g transform="translate(144 46) scale(1.33)" fill="none" stroke="#2f2a27" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
-    '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></g>' +
-    '<text x="160" y="122" text-anchor="middle" font-family="sans-serif" font-size="17" font-weight="700" fill="#2f2a27">눌러서 이미지 올리기</text>' +
-    '<text x="160" y="148" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#5c544e">jpg, png · 10MB 이하</text>' +
-    '</svg>',
-)}`;
-
 // 불러오는 중이면 undefined, 실패하면 null
 type Loadable<T> = T | null | undefined;
 
-// 미리보기용으로 줄이는 긴 변. 미리보기는 폭 360px 안팎이라 이 정도면 충분하다
-const PREVIEW_IMAGE_SIDE = 720;
+type PhotoRole = 'food' | 'venue';
 
-// 미리보기 iframe은 sandbox라 출처가 없어 이 화면이 만든 blob 주소를 읽지 못한다.
-// 그래서 작게 줄인 data 주소로 넘긴다. 글을 고칠 때마다 다시 그리므로 원본 그대로 넣지 않는다
-const toPreviewImageUrl = async (file: File) => {
-  const bitmap = await createImageBitmap(file);
+// 포스터 생성에 쓸 사진 한 장. 고르자마자 올리고, 다 올리면 업로드 키를 생성 요청에 보낸다
+interface PosterPhoto {
+  id: string;
+  role: PhotoRole;
+  image: Extract<ImageValue, { file: File }>;
+}
 
-  try {
-    const scale = Math.min(
-      1,
-      PREVIEW_IMAGE_SIDE / Math.max(bitmap.width, bitmap.height),
-    );
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    canvas
-      .getContext('2d')
-      ?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-
-    return canvas.toDataURL('image/jpeg', 0.8);
-  } finally {
-    bitmap.close();
-  }
-};
+// 생성 요청의 진행 상태. 만드는 동안에는 생성 요청 ID로 상태를 다시 조회한다
+type GenerationState =
+  | { status: 'idle' }
+  | { status: 'requesting' }
+  | { status: 'running'; generationId: string }
+  | { status: 'failed'; message: string };
 
 interface FieldGroupProps {
   legend: string;
@@ -107,8 +100,6 @@ interface FieldGroupProps {
   children: ReactNode;
 }
 
-// fieldset은 기본으로 내용 너비보다 줄어들지 않아(min-width: min-content), 가로로 넘기는 템플릿 목록이
-// 화면을 넓히지 않도록 min-w-0을 둔다
 const FieldGroup = ({ children, description, legend }: FieldGroupProps) => (
   <fieldset className="flex min-w-0 flex-col gap-3">
     <legend className="mb-3 text-body-mobile font-bold text-text-primary">
@@ -123,176 +114,108 @@ const FieldGroup = ({ children, description, legend }: FieldGroupProps) => (
   </fieldset>
 );
 
-interface TemplateOptionsProps {
-  templates: PosterTemplate[];
-  selectedId: string | undefined;
-  slots: PosterSlotValues;
-  onSelect: (template: PosterTemplate) => void;
+interface PhotoPickerProps {
+  label: string;
+  photos: PosterPhoto[];
+  // 이 묶음에 올릴 수 있는 장 수. 다 차면 추가 칸을 숨긴다
+  maxCount: number;
+  disabled: boolean;
+  onAdd: (files: File[]) => void;
+  onRemove: (id: string) => void;
+  onRetry: (photo: PosterPhoto) => void;
 }
 
-// 게시·활성 템플릿을 지금 채울 내용으로 작게 그려 보여주고 하나를 고른다
-const TemplateOptions = ({
-  onSelect,
-  selectedId,
-  slots,
-  templates,
-}: TemplateOptionsProps) => {
-  const name = useId();
-
-  return (
-    <div className="-mx-page flex gap-3 overflow-x-auto px-page pb-1">
-      {templates.map((template) => (
-        // 숨긴 라디오(sr-only)는 절대 위치라, label을 기준으로 두어야 가로로 넘긴 위치만큼 페이지가 넓어지지 않는다.
-        // 너비는 썸네일에 맞춘다(w-min). 이름은 어디서든 줄을 바꿀 수 있어(wrap-anywhere) 썸네일보다 넓어지지 않는다
-        <label
-          className="relative w-min shrink-0 cursor-pointer"
-          key={template.id}
-        >
-          <input
-            checked={selectedId === template.id}
-            className="peer sr-only"
-            name={name}
-            onChange={() => onSelect(template)}
-            type="radio"
-            value={template.id}
-          />
-          <span className="relative block overflow-hidden rounded-lg border-2 border-border-subtle transition-colors peer-checked:border-action-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-action-primary">
-            <span aria-hidden="true" className="block">
-              <PosterPreview
-                html={template.html}
-                slots={slots}
-                width={THUMBNAIL_WIDTH}
-              />
-            </span>
-          </span>
-          {/* 선택 표시를 썸네일 위에 올리면 포스터를 가리므로 이름 첫 줄 옆에 둔다(높이 한 줄, h-lh).
-              이름은 100자까지라 두 줄에서 자른다 */}
-          <span className="mt-1.5 flex justify-center gap-1 text-caption-mobile font-medium text-text-primary peer-checked:font-bold peer-checked:text-text-brand peer-checked:[&>svg]:block">
-            <Check aria-hidden="true" className="hidden h-lh w-3.5 shrink-0" />
-            <span className="line-clamp-2 min-w-0 text-center wrap-anywhere">
-              {template.name}
-            </span>
-          </span>
-        </label>
-      ))}
-    </div>
-  );
-};
-
-interface PosterImagePickerProps {
-  html: string;
-  slots: PosterSlotValues;
-  // 업로드 상태. 올리는 중이면 진행률을, 실패하면 다시 시도를 겹쳐 보여준다
-  image: ImageValue | null;
-  onSelect: (file: File) => void;
-  onRetry: () => void;
-}
-
-// 포스터 미리보기를 누르면 포스터 이미지를 고른다. 이미지를 올린 뒤에도 누르면 바꾼다
-const PosterImagePicker = ({
-  html,
-  image,
+// 사진을 여러 장 골라 바로 올린다. 올리는 중이면 진행률을, 실패하면 다시 시도를 사진 위에 보여준다
+const PhotoPicker = ({
+  disabled,
+  label,
+  maxCount,
+  onAdd,
+  onRemove,
   onRetry,
-  onSelect,
-  slots,
-}: PosterImagePickerProps) => {
+  photos,
+}: PhotoPickerProps) => {
   const errorId = useId();
   const [fileError, setFileError] = useState<string>();
-  const hasImage = slots.imageUrl !== null;
+  const remaining = maxCount - photos.length;
 
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const [file] = Array.from(event.target.files ?? []);
+    const files = Array.from(event.target.files ?? []);
     // 같은 사진을 다시 골라도 change가 일어나도록 비운다
     event.target.value = '';
 
-    if (!file) {
-      return;
-    }
+    const error = files.map(getImageFileError).find(Boolean);
+    const accepted = files
+      .filter((file) => !getImageFileError(file))
+      .slice(0, remaining);
 
-    const error = getImageFileError(file);
-    setFileError(error);
+    setFileError(
+      error ??
+        (files.length > remaining
+          ? `${label}은 ${maxCount}장까지 올릴 수 있어요`
+          : undefined),
+    );
 
-    if (!error) {
-      onSelect(file);
+    if (accepted.length > 0) {
+      onAdd(accepted);
     }
   };
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="relative">
-        <label className="relative block cursor-pointer overflow-hidden rounded-xl border border-border-subtle shadow-[0_4px_16px_rgba(36,36,36,0.08)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-action-primary">
-          <input
-            accept={ACCEPTED_IMAGE_TYPES.join(',')}
-            aria-describedby={fileError ? errorId : undefined}
-            aria-label={hasImage ? '포스터 이미지 변경' : '포스터 이미지 등록'}
-            className="sr-only"
-            onChange={handleChange}
-            type="file"
-          />
-          <PosterPreview
-            html={html}
-            markEditable
-            slots={{
-              ...slots,
-              imageUrl: slots.imageUrl ?? IMAGE_PLACEHOLDER_URL,
-            }}
-          />
-          {/* iframe은 누른 것을 바깥에 알리지 않아, 포스터 위를 투명한 면으로 덮어 누르면 이미지를 고르게 한다 */}
-          <span aria-hidden="true" className="absolute inset-0" />
-          {hasImage && (
-            <span
-              aria-hidden="true"
-              className="absolute right-2.5 bottom-2.5 flex h-9 items-center gap-1.5 rounded-full bg-bg-inverse/85 px-3.5 text-caption-mobile font-semibold text-text-on-inverse"
-            >
-              <Camera className="size-4" />
-              변경
-            </span>
-          )}
-        </label>
-        {/* 겹친 안내를 눌러도 아래 포스터가 눌려 이미지를 바꿀 수 있도록 다시 시도 버튼만 누를 수 있게 둔다 */}
-        {image?.status === 'uploading' && (
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-xl bg-bg-inverse/50 px-3">
-            <span
-              aria-hidden="true"
-              className="text-caption-mobile font-semibold text-text-on-inverse"
-            >
-              {Math.round(image.progress)}%
-            </span>
-            <div
-              aria-label="포스터 이미지 업로드 중"
-              aria-valuemax={100}
-              aria-valuemin={0}
-              aria-valuenow={Math.round(image.progress)}
-              className="h-1 w-full max-w-24 overflow-hidden rounded-full bg-bg-surface/40"
-              role="progressbar"
-            >
-              <div
-                className="h-full rounded-full bg-bg-surface transition-[width]"
-                style={{ width: `${image.progress}%` }}
-              />
-            </div>
-          </div>
-        )}
-        {image?.status === 'failed' && (
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-xl bg-bg-inverse/60 px-2 text-center">
-            <span
-              className="text-caption-mobile font-semibold break-keep text-text-on-inverse"
-              role="alert"
-            >
-              업로드 실패
-            </span>
+      <ul className="flex flex-wrap gap-2">
+        {photos.map((photo) => (
+          <li className="relative size-24" key={photo.id}>
+            <FilePreviewImage
+              className="size-24 rounded-lg border border-border-subtle object-cover"
+              file={photo.image.file}
+            />
+            {photo.image.status === 'uploading' && (
+              <span className="absolute inset-0 flex items-center justify-center rounded-lg bg-bg-inverse/50 text-caption-mobile font-semibold text-text-on-inverse">
+                {Math.round(photo.image.progress)}%
+              </span>
+            )}
+            {photo.image.status === 'failed' && (
+              <button
+                aria-label={`${label} 다시 올리기`}
+                className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-lg bg-bg-inverse/60 text-caption-mobile font-semibold text-text-on-inverse"
+                onClick={() => onRetry(photo)}
+                type="button"
+              >
+                <RotateCw aria-hidden="true" className="size-4" />
+                다시 시도
+              </button>
+            )}
             <button
-              aria-label="포스터 이미지 다시 올리기"
-              className="pointer-events-auto flex h-11 items-center gap-1 rounded-full bg-bg-surface px-4 text-caption-mobile font-semibold text-text-primary hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action-primary"
-              onClick={onRetry}
+              aria-label={`${label} 빼기`}
+              className="absolute -top-2 -right-2 flex size-7 items-center justify-center rounded-full bg-bg-inverse/85 text-text-on-inverse disabled:opacity-40"
+              disabled={disabled}
+              onClick={() => onRemove(photo.id)}
               type="button"
             >
-              <RotateCw aria-hidden="true" className="size-3.5" />
-              다시 시도
+              <X aria-hidden="true" className="size-4" />
             </button>
-          </div>
+          </li>
+        ))}
+        {remaining > 0 && (
+          <li>
+            <label className="flex size-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-border-subtle text-caption-mobile text-text-secondary has-disabled:cursor-not-allowed has-disabled:opacity-40 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-action-primary">
+              <input
+                accept={ACCEPTED_IMAGE_TYPES.join(',')}
+                aria-describedby={fileError ? errorId : undefined}
+                aria-label={`${label} 추가`}
+                className="sr-only"
+                disabled={disabled}
+                multiple
+                onChange={handleChange}
+                type="file"
+              />
+              <Plus aria-hidden="true" className="size-5" />
+              추가
+            </label>
+          </li>
         )}
-      </div>
+      </ul>
       {fileError && (
         <p
           className="ml-1 text-caption-mobile break-keep text-status-danger-fg"
@@ -306,28 +229,65 @@ const PosterImagePicker = ({
   );
 };
 
-// 등록 2단계: 관리자가 게시한 템플릿을 고르고 포스터 이미지를 올린 뒤, 가게명과 할인 문구를 고칠 수 있다.
-// 글은 서버가 가게명, 쿠폰 조건, 쿠폰 사용 시간으로 채우고, 고친 문구와 글자 크기를 미리보기에 바로 보여준다
+interface PromptFieldProps {
+  value: string;
+  disabled: boolean;
+  onChange: (value: string) => void;
+}
+
+// 원하는 분위기나 색. 선택이고 100자까지다. 가게명, 할인, 시간은 서버가 넣으므로 적지 않는다
+const PromptField = ({ disabled, onChange, value }: PromptFieldProps) => {
+  const countId = useId();
+
+  return (
+    <div className="flex flex-col gap-2">
+      <textarea
+        aria-describedby={countId}
+        aria-label="원하는 분위기"
+        className="min-h-20 w-full resize-none rounded-md border border-border-subtle bg-bg-surface px-3 py-2.5 text-caption-web text-text-primary placeholder:text-text-secondary focus:border-action-primary focus:outline-none disabled:opacity-60"
+        disabled={disabled}
+        onChange={(event) =>
+          onChange(
+            [...event.target.value].slice(0, POSTER_PROMPT_MAX_LENGTH).join(''),
+          )
+        }
+        placeholder="예) 따뜻한 가을 느낌, 주황색 위주"
+        rows={3}
+        value={value}
+      />
+      <p
+        className="-mt-1 mr-1 text-right text-caption-mobile text-text-secondary"
+        id={countId}
+      >
+        {countPosterTextLength(value)}/{POSTER_PROMPT_MAX_LENGTH}
+      </p>
+    </div>
+  );
+};
+
+// 등록 2단계: 음식 사진과 매장 사진, 원하는 분위기를 보내면 서버가 포스터 이미지를 만들고 가게명, 할인, 시간 글자를 얹는다.
+// 만드는 데 1분 안팎 걸리고 화면을 떠나도 서버가 계속 만든다. 만든 뒤 가게명과 할인 문구를 고치면 미리보기에 바로 보이고
+// "다음"에서 저장한다. 다시 만들면 이미지만 바뀌고 고친 문구는 남는다
 export const PosterStep = () => {
   const { campaignId, setPoster, values } = useCampaignForm();
   const { coupon, poster } = values;
-  const [templates, setTemplates] = useState<Loadable<PosterTemplate[]>>();
   const [store, setStore] = useState<Loadable<MyStore>>();
-  // 값이 바뀌면 템플릿과 가게 정보를 다시 불러온다
-  const [requestId, setRequestId] = useState(0);
-  // 이미지 칸의 업로드 상태. 이미 올린 이미지는 미리보기 주소로 보여준다
-  const [image, setImage] = useState<ImageValue | null>(() =>
-    poster?.imageUrl ? toSavedImage(poster.imageUrl) : null,
-  );
+  // 값이 바뀌면 가게 정보를 다시 불러온다
+  const [storeRequestId, setStoreRequestId] = useState(0);
+  const [photos, setPhotos] = useState<PosterPhoto[]>([]);
+  const [prompt, setPrompt] = useState('');
+  // 다른 단계에 다녀오거나 새로고침해도 만들고 있던 요청을 이어서 조회한다
+  const [generation, setGeneration] = useState<GenerationState>(() => {
+    const generationId = readPendingPosterGeneration(campaignId);
+
+    return generationId
+      ? { status: 'running', generationId }
+      : { status: 'idle' };
+  });
 
   useEffect(() => {
     let ignore = false;
 
-    getPosterTemplates().then((result) => {
-      if (!ignore) {
-        setTemplates(result.ok ? result.data : null);
-      }
-    });
     getMyStore().then((result) => {
       if (!ignore) {
         setStore(result.ok ? result.data : null);
@@ -338,201 +298,386 @@ export const PosterStep = () => {
     return () => {
       ignore = true;
     };
-  }, [requestId]);
+  }, [storeRequestId]);
 
-  // 둘 중 하나만 실패해도 포스터를 만들 수 없어 함께 다시 부른다
-  const retry = () => {
-    setTemplates(undefined);
-    setStore(undefined);
-    setRequestId((id) => id + 1);
-  };
+  // 다른 단계에 다녀오는 사이 앞 화면이 보낸 요청의 응답이 오면 이 화면이 이어서 조회한다.
+  // 이 화면이 보낸 요청이면 요청 함수가 바로 뒤에 같은 값으로 다시 바꾼다
+  useEffect(
+    () =>
+      subscribePendingPosterGeneration(campaignId, (generationId) =>
+        setGeneration((prev) =>
+          prev.status === 'idle' || prev.status === 'requesting'
+            ? { status: 'running', generationId }
+            : prev,
+        ),
+      ),
+    [campaignId],
+  );
 
-  if (templates === undefined || store === undefined) {
+  const runningGenerationId =
+    generation.status === 'running' ? generation.generationId : null;
+
+  // 폼의 setPoster는 그릴 때마다 새로 만들어져, 조회 effect가 그때마다 다시 돌지 않게 effect 이벤트로 감싼다
+  const applyCreatedPoster = useEffectEvent((created: CampaignPoster) =>
+    // 아직 저장하지 않은 고친 문구가 있으면 남긴다. 저장한 문구는 서버가 새 포스터에 이어 준다
+    setPoster((prev) => ({ ...created, text: prev?.text ?? created.text })),
+  );
+
+  // 만드는 동안 상태를 다시 조회한다. 끝나면 저장된 포스터를 불러온다.
+  // 조회가 일시적으로 실패하면 다음 간격에 다시 조회하고, 그 요청이 없으면(POSTER-031) 기다리기를 그만둔다
+  useEffect(() => {
+    if (!runningGenerationId) {
+      return;
+    }
+
+    let ignore = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const finish = (next: GenerationState) => {
+      clearPendingPosterGeneration(campaignId);
+      setGeneration(next);
+    };
+
+    const poll = async () => {
+      const result = await getPosterGeneration(campaignId, runningGenerationId);
+
+      if (ignore) {
+        return;
+      }
+
+      if (!result.ok) {
+        if (result.code === 'POSTER-031') {
+          finish({ status: 'idle' });
+          return;
+        }
+
+        timer = setTimeout(poll, POSTER_GENERATION_POLL_INTERVAL_MS);
+        return;
+      }
+
+      if (!isPosterGenerationDone(result.data)) {
+        timer = setTimeout(poll, POSTER_GENERATION_POLL_INTERVAL_MS);
+        return;
+      }
+
+      if (result.data.status === 'FAILED') {
+        finish({
+          status: 'failed',
+          message: getPosterGenerationFailureMessage(result.data.errorCode),
+        });
+        return;
+      }
+
+      const saved = await getCampaignPoster(campaignId);
+
+      if (ignore) {
+        return;
+      }
+
+      if (!saved.ok || !saved.data) {
+        finish({
+          status: 'failed',
+          message: '포스터는 만들었지만 불러오지 못했어요. 새로고침해 주세요.',
+        });
+        return;
+      }
+
+      applyCreatedPoster(saved.data.poster);
+      finish({ status: 'idle' });
+    };
+
+    void poll();
+
+    return () => {
+      ignore = true;
+      clearTimeout(timer);
+    };
+  }, [campaignId, runningGenerationId]);
+
+  if (store === undefined) {
     return (
       <div aria-busy="true" className="flex flex-col gap-3 px-page">
-        <span className="sr-only">포스터 템플릿을 불러오는 중</span>
-        {[160, 420].map((height, index) => (
+        <span className="sr-only">포스터를 만들 정보를 불러오는 중</span>
+        {[120, 120, 420].map((height, index) => (
           <SkeletonBlock height={height} key={index} />
         ))}
       </div>
     );
   }
 
-  if (templates === null || store === null) {
+  if (store === null) {
     return (
       <StatusMessage
         description="잠시 후 다시 시도해 주세요."
-        onRetry={retry}
+        onRetry={() => {
+          setStore(undefined);
+          setStoreRequestId((id) => id + 1);
+        }}
         title="포스터를 만들 정보를 불러오지 못했어요"
       />
     );
   }
 
-  if (templates.length === 0) {
-    return (
-      <p className="mx-page rounded-xl bg-surface-subtle px-4 py-6 text-center text-body-sm-mobile break-keep text-text-secondary">
-        지금 고를 수 있는 포스터 템플릿이 없어요. 템플릿이 준비되면 이어서 만들
-        수 있어요.
-      </p>
+  const isGenerating =
+    generation.status === 'requesting' || generation.status === 'running';
+  const foodPhotos = photos.filter(({ role }) => role === 'food');
+  const venuePhotos = photos.filter(({ role }) => role === 'venue');
+  const isUploading = photos.some(
+    ({ image }) => image.status === 'selected' || image.status === 'uploading',
+  );
+  const keysOf = (list: PosterPhoto[]) =>
+    list.flatMap(({ image }) =>
+      image.status === 'attached' ? [image.uploadKey] : [],
     );
-  }
+  const foodKeys = keysOf(foodPhotos);
+  const venueKeys = keysOf(venuePhotos);
+  const canGenerate =
+    !isGenerating &&
+    !isUploading &&
+    foodKeys.length >= POSTER_PHOTO_RULES.minFoodCount &&
+    venueKeys.length >= POSTER_PHOTO_RULES.minVenueCount &&
+    foodKeys.length + venueKeys.length === photos.length;
 
-  const selectedTemplate = templates.find(
-    ({ id }) => id === poster?.templateId,
-  );
-  const text = poster?.text ?? null;
-  const baseDiscountText = toPosterDiscountText(coupon, store.menus);
-  const templateFontSizes = selectedTemplate
-    ? getTemplateFontSizes(selectedTemplate.html)
-    : { eventName: null, discount: null };
-  // 가게 이름은 100자까지인데 포스터 가게명은 30자까지라, 편집 칸의 처음 값과 되돌리기는 30자로 맞춘다
-  const storeEventName = toPosterTextInput(
-    store.name,
-    POSTER_TEXT_RULES.eventName.maxLength,
-  );
-  // 편집 칸에 보여주는 지금 값. 고치지 않은 칸은 서버가 채우는 값(가게 이름, 빈 문구, 템플릿 크기)이다
-  const textValues: PosterTextValues = {
-    eventName: text?.eventName ?? storeEventName,
-    eventNameFontSizePx:
-      text?.eventNameFontSizePx ?? templateFontSizes.eventName,
-    discountSuffix: text?.discountSuffix ?? '',
-    discountFontSizePx: text?.discountFontSizePx ?? templateFontSizes.discount,
-  };
-  // 썸네일의 글. 서버가 포스터를 만들 때 채우는 값에 고친 글을 더하고, 크기는 템플릿마다 그대로 둔다
-  const slots: PosterSlotValues = {
-    eventName: textValues.eventName.trim(),
-    discountText: joinDiscountText(
-      baseDiscountText,
-      textValues.discountSuffix.trim(),
-    ),
-    period: toPosterPeriod(coupon),
-    imageUrl: poster?.imageUrl ?? null,
-  };
-  // 고른 템플릿의 큰 미리보기에는 고친 글자 크기까지 넣는다
-  const previewSlots: PosterSlotValues = {
-    ...slots,
-    eventNameFontSizePx: text?.eventNameFontSizePx,
-    discountFontSizePx: text?.discountFontSizePx,
-  };
+  const updatePhotoImage = (
+    id: string,
+    file: File,
+    image: PosterPhoto['image'],
+  ) =>
+    setPhotos((current) =>
+      current.map((photo) =>
+        photo.id === id && isImageOfFile(photo.image, file)
+          ? { ...photo, image }
+          : photo,
+      ),
+    );
 
-  const updatePoster = (patch: Partial<CampaignPoster>) => {
-    setPoster({
-      posterId: poster?.posterId ?? '',
-      templateId: poster?.templateId ?? '',
-      imageObjectKey: poster?.imageObjectKey ?? null,
-      imageUrl: poster?.imageUrl ?? null,
-      // 충전하러 가기 전에 임시 저장한 값에는 없을 수 있다
-      text: poster?.text ?? null,
-      ...patch,
-    });
-  };
+  const uploadPhoto = async ({ id, image }: PosterPhoto) => {
+    const { file } = image;
+    const target =
+      image.status === 'failed'
+        ? image
+        : ({ status: 'selected', file } as const);
 
-  // 고친 칸만 바꾼다. 크기는 점주가 바꾼 값만 담아, 바꾸지 않은 크기는 템플릿 크기를 따르게 한다
-  const updateText = (patch: Partial<PosterTextValues>) =>
-    updatePoster({
-      text: {
-        eventName: textValues.eventName,
-        eventNameFontSizePx: text?.eventNameFontSizePx ?? null,
-        discountSuffix: textValues.discountSuffix,
-        discountFontSizePx: text?.discountFontSizePx ?? null,
-        ...patch,
-      },
-    });
-
-  // 템플릿을 바꾸면 칸 크기가 달라 글자 크기만 새 템플릿 기본값으로 돌리고, 고친 글은 남긴다
-  const selectTemplate = (template: PosterTemplate) =>
-    updatePoster({
-      templateId: template.id,
-      text: text && {
-        ...text,
-        eventNameFontSizePx: null,
-        discountFontSizePx: null,
-      },
-    });
-
-  // 이미지는 고르자마자 올린다. 올리는 동안에는 이전 이미지로 저장되지 않게 키를 비우고,
-  // 다 올리면 그사이 고른 템플릿은 그대로 두고 이미지만 바꾼다
-  const uploadPosterImage = async (target: UploadableImage) => {
-    const { file } = target;
-
-    setImage({ status: 'uploading', file, progress: 0 });
-    setPoster((prev) => prev && { ...prev, imageObjectKey: null });
+    updatePhotoImage(id, file, { status: 'uploading', file, progress: 0 });
 
     const uploaded = await uploadImage(target, {
       prepare: (request) => preparePosterImageUpload(campaignId, request),
       onProgress: (progress) =>
-        setImage((current) =>
-          isImageOfFile(current, file)
-            ? { status: 'uploading', file, progress }
-            : current,
-        ),
+        updatePhotoImage(id, file, { status: 'uploading', file, progress }),
     });
 
-    // 그사이 다른 이미지를 골랐으면 이 결과는 버린다
-    setImage((current) => (isImageOfFile(current, file) ? uploaded : current));
+    updatePhotoImage(id, file, uploaded);
+  };
 
-    if (uploaded.status === 'attached') {
-      const imageUrl = await toPreviewImageUrl(file);
+  const addPhotos = (role: PhotoRole, files: File[]) => {
+    const added = files.map((file): PosterPhoto => ({
+      id: crypto.randomUUID(),
+      role,
+      image: { status: 'selected', file },
+    }));
 
-      setPoster(
-        (prev) =>
-          prev && {
-            ...prev,
-            imageObjectKey: uploaded.uploadKey,
-            imageUrl,
-          },
-      );
+    setPhotos((current) => [...current, ...added]);
+    added.forEach((photo) => void uploadPhoto(photo));
+  };
+
+  const removePhoto = (id: string) =>
+    setPhotos((current) => current.filter((photo) => photo.id !== id));
+
+  const generate = async () => {
+    setGeneration({ status: 'requesting' });
+
+    const result = await requestPosterGeneration(campaignId, {
+      requestId: crypto.randomUUID(),
+      foodImageKeys: foodKeys,
+      venueImageKeys: venueKeys,
+      prompt: prompt.trim() || null,
+    });
+
+    if (!result.ok) {
+      setGeneration({
+        status: 'failed',
+        message:
+          result.message ??
+          '포스터를 만들지 못했어요. 잠시 후 다시 시도해 주세요.',
+      });
+      return;
     }
+
+    savePendingPosterGeneration(campaignId, result.data.generationId);
+    setGeneration({
+      status: 'running',
+      generationId: result.data.generationId,
+    });
   };
 
   return (
     <div className="flex flex-col gap-8 px-page">
-      <FieldGroup legend="템플릿">
-        <TemplateOptions
-          onSelect={selectTemplate}
-          selectedId={selectedTemplate?.id}
-          slots={slots}
-          templates={templates}
+      <FieldGroup
+        description={`1장에서 ${POSTER_PHOTO_RULES.maxFoodCount}장까지 올려 주세요. 사진을 바탕으로 포스터 이미지를 새로 만들어요.`}
+        legend="음식 사진"
+      >
+        <PhotoPicker
+          disabled={isGenerating}
+          label="음식 사진"
+          maxCount={POSTER_PHOTO_RULES.maxFoodCount}
+          onAdd={(files) => addPhotos('food', files)}
+          onRemove={removePhoto}
+          onRetry={(photo) => void uploadPhoto(photo)}
+          photos={foodPhotos}
         />
       </FieldGroup>
 
-      {selectedTemplate ? (
-        <section className="flex flex-col gap-2">
-          <h3 className="sr-only">포스터 미리보기</h3>
-          <PosterImagePicker
-            html={selectedTemplate.html}
-            image={image}
-            onRetry={() => {
-              if (image?.status === 'failed') {
-                void uploadPosterImage(image);
-              }
-            }}
-            onSelect={(file) =>
-              void uploadPosterImage({ status: 'selected', file })
-            }
-            slots={previewSlots}
-          />
-          <p className="flex gap-1 text-caption-mobile break-keep text-text-secondary">
-            <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-            점선 칸의 글은 아래에서 바꿀 수 있어요. 시간은 쿠폰 사용 시간이
-            들어가요.
+      <FieldGroup
+        description={`1장에서 ${POSTER_PHOTO_RULES.maxVenueCount}장까지 올려 주세요.`}
+        legend="매장 사진"
+      >
+        <PhotoPicker
+          disabled={isGenerating}
+          label="매장 사진"
+          maxCount={POSTER_PHOTO_RULES.maxVenueCount}
+          onAdd={(files) => addPhotos('venue', files)}
+          onRemove={removePhoto}
+          onRetry={(photo) => void uploadPhoto(photo)}
+          photos={venuePhotos}
+        />
+      </FieldGroup>
+
+      <FieldGroup
+        description="가게명, 할인, 시간은 쿠폰 조건으로 자동으로 들어가요."
+        legend="원하는 분위기 (선택)"
+      >
+        <PromptField
+          disabled={isGenerating}
+          onChange={setPrompt}
+          value={prompt}
+        />
+      </FieldGroup>
+
+      <section className="flex flex-col gap-2">
+        <Button
+          disabled={!canGenerate}
+          isLoading={isGenerating}
+          onClick={() => void generate()}
+          type="button"
+          variant={poster ? 'secondary' : 'primary'}
+        >
+          {poster ? '포스터 다시 만들기' : '포스터 만들기'}
+        </Button>
+        {isGenerating && (
+          <p
+            aria-live="polite"
+            className="text-center text-caption-mobile break-keep text-text-secondary"
+          >
+            포스터를 만들고 있어요. 1분 정도 걸려요. 다른 단계로 가도 계속
+            만들어요.
           </p>
-        </section>
+        )}
+        {generation.status === 'failed' && (
+          <p
+            className="text-center text-caption-mobile break-keep text-status-danger-fg"
+            role="alert"
+          >
+            {generation.message}
+          </p>
+        )}
+        {poster && !isGenerating && photos.length === 0 && (
+          <p className="text-center text-caption-mobile break-keep text-text-secondary">
+            다시 만들려면 사진을 다시 골라 주세요.
+          </p>
+        )}
+      </section>
+
+      {poster ? (
+        <PosterEditor
+          baseDiscountText={toPosterDiscountText(coupon, store.menus)}
+          periodText={toPosterPeriod(coupon)}
+          poster={poster}
+          setPoster={setPoster}
+          storeName={store.name}
+        />
       ) : (
-        <p className="-mt-4 rounded-xl border border-dashed border-border-subtle px-4 py-8 text-center text-body-sm-mobile text-text-secondary">
-          템플릿을 고르면 미리보기가 나와요
+        <p className="-mt-4 rounded-xl border border-dashed border-border-subtle px-4 py-8 text-center text-body-sm-mobile break-keep text-text-secondary">
+          포스터를 만들면 여기에 미리보기가 나와요
         </p>
       )}
-
-      {selectedTemplate && (
-        <PosterTextFields
-          baseDiscountText={baseDiscountText}
-          onChange={updateText}
-          periodText={toPosterPeriod(coupon)}
-          storeName={storeEventName}
-          value={textValues}
-        />
-      )}
     </div>
+  );
+};
+
+interface PosterEditorProps {
+  poster: CampaignPoster;
+  setPoster: ReturnType<typeof useCampaignForm>['setPoster'];
+  storeName: string;
+  // 지금 쿠폰 조건으로 만든 할인 기본 문구와 시간. 포스터를 만든 뒤 쿠폰 조건이 바뀌었는지 견준다
+  baseDiscountText: string;
+  periodText: string;
+}
+
+// 만든 포스터의 미리보기와 문구 편집. 고친 문구는 서버가 만든 HTML 위에 채워 바로 보여준다
+const PosterEditor = ({
+  baseDiscountText,
+  periodText,
+  poster,
+  setPoster,
+  storeName,
+}: PosterEditorProps) => {
+  const { slots } = poster;
+  const textValues: PosterTextValues = poster.text ?? toPosterTextValues(slots);
+  const previewSlots: PosterSlotValues = {
+    eventName: textValues.eventName.trim(),
+    discountText: joinDiscountText(
+      slots.discount.baseText,
+      textValues.discountSuffix.trim(),
+    ),
+    period: slots.period.text,
+    imageUrl: null,
+    eventNameFontSizePx: textValues.eventNameFontSizePx,
+    discountFontSizePx: textValues.discountFontSizePx,
+  };
+  // 포스터를 만든 뒤 쿠폰 조건을 고치면 포스터의 할인과 시간 글자가 옛 값으로 남는다
+  const isCouponChanged =
+    slots.discount.baseText !== baseDiscountText ||
+    slots.period.text !== periodText;
+
+  const updateText = (patch: Partial<PosterTextValues>) =>
+    setPoster((prev) => prev && { ...prev, text: { ...textValues, ...patch } });
+
+  return (
+    <>
+      <section className="flex flex-col gap-2">
+        <h3 className="sr-only">포스터 미리보기</h3>
+        <div className="overflow-hidden rounded-xl border border-border-subtle shadow-[0_4px_16px_rgba(36,36,36,0.08)]">
+          <PosterPreview html={poster.html} markEditable slots={previewSlots} />
+        </div>
+        <p className="flex gap-1 text-caption-mobile break-keep text-text-secondary">
+          <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+          점선 칸의 글은 아래에서 바꿀 수 있어요. 시간은 쿠폰 사용 시간이
+          들어가요.
+        </p>
+        {isCouponChanged && (
+          <p
+            className="flex gap-1 text-caption-mobile break-keep text-status-warning-fg"
+            role="status"
+          >
+            <TriangleAlert
+              aria-hidden="true"
+              className="mt-0.5 size-3.5 shrink-0"
+            />
+            쿠폰 조건이 바뀌어 포스터의 할인이나 시간 글자가 지금 조건과 달라요.
+          </p>
+        )}
+      </section>
+
+      <PosterTextFields
+        baseDiscountText={slots.discount.baseText}
+        onChange={updateText}
+        periodText={slots.period.text}
+        storeName={toPosterTextInput(
+          storeName,
+          POSTER_TEXT_RULES.eventName.maxLength,
+        )}
+        value={textValues}
+      />
+    </>
   );
 };

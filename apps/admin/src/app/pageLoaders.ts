@@ -7,14 +7,6 @@ export const loadCampaignManagementPage = () =>
   import('@admin/pages/CampaignManagementPage').then((module) => ({
     default: module.CampaignManagementPage,
   }));
-export const loadTemplateManagementPage = () =>
-  import('@admin/pages/TemplateManagementPage').then((module) => ({
-    default: module.TemplateManagementPage,
-  }));
-export const loadTemplateCreatePage = () =>
-  import('@admin/pages/TemplateCreatePage').then((module) => ({
-    default: module.TemplateCreatePage,
-  }));
 export const loadPointSettlementPage = () =>
   import('@admin/pages/PointSettlementPage').then((module) => ({
     default: module.PointSettlementPage,
@@ -37,8 +29,6 @@ export const preloadAdminPage = (
 ): Promise<unknown> | undefined => {
   if (pathname === '/' || pathname === '/dashboard') return loadDashboardPage();
   if (pathname === '/campaigns') return loadCampaignManagementPage();
-  if (pathname === '/templates') return loadTemplateManagementPage();
-  if (pathname.startsWith('/templates/')) return loadTemplateCreatePage();
   if (pathname === '/settlements') return loadPointSettlementPage();
   if (pathname === '/members') return loadMemberManagementPage();
   if (pathname === '/fraud') return loadFraudManagementPage();

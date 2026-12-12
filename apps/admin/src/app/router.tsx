@@ -11,8 +11,6 @@ import {
   FraudManagementPage,
   MemberManagementPage,
   PointSettlementPage,
-  TemplateCreatePage,
-  TemplateManagementPage,
 } from './lazyPages';
 
 // 로그인 화면만 공개하고 모든 관리자 메뉴는 인증 가드와 공통 레이아웃 아래에 둔다.
@@ -30,13 +28,6 @@ export const router = createBrowserRouter([
             element: <DashboardPage />,
           },
           { path: '/campaigns', element: <CampaignManagementPage /> },
-          { path: '/templates', element: <TemplateManagementPage /> },
-          { path: '/templates/new', element: <TemplateCreatePage /> },
-          { path: '/templates/:templateId', element: <TemplateCreatePage /> },
-          {
-            path: '/templates/drafts/:templateId/edit',
-            element: <TemplateCreatePage />,
-          },
           { path: '/settlements', element: <PointSettlementPage /> },
           { path: '/members', element: <MemberManagementPage /> },
           { path: '/fraud', element: <FraudManagementPage /> },

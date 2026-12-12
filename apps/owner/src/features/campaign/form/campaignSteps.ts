@@ -61,12 +61,10 @@ export const campaignSteps: CampaignStep[] = [
       isPosterComplete(poster) && isPosterTextValid(poster?.text ?? null),
     progressHint: ({ poster }) =>
       poster === null
-        ? '템플릿을 골라 주세요'
-        : !isPosterComplete(poster)
-          ? '포스터 이미지를 올려 주세요'
-          : isPosterTextValid(poster.text)
-            ? '포스터를 모두 채웠어요'
-            : '가게명을 입력해 주세요',
+        ? '사진을 올리고 포스터를 만들어 주세요'
+        : isPosterTextValid(poster.text)
+          ? '포스터를 모두 채웠어요'
+          : '가게명을 입력해 주세요',
   },
   { id: 'target', path: 'target', title: '노출 대상' },
   {
