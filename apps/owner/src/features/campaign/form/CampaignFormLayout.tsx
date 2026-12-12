@@ -177,11 +177,14 @@ export const CampaignFormLayout = () => {
 
       // 서버는 쿠폰 조건을 저장하면서 생성 포스터의 할인과 시간 글자를 새 조건으로 다시 채운다.
       // 폼에 포스터가 있으면 그 포스터를 다시 불러와, 옛 슬롯과 견주는 안내와 다음 저장의 기준이 새 값을 쓰게 한다.
+      // 저장 흐름과 단계 이동은 기다리지 않는다. 기다리는 동안 이전 버튼을 눌러도 뒤늦게 이동이 다시 일어나지 않게 하기 위해서다.
       // 다시 채운 포스터는 이미 서버에 저장돼 있으므로 불러오지 못해도 저장 결과는 바꾸지 않는다
       if (result.ok && values.poster) {
-        const refilled = await getCampaignPoster(result.data);
+        void getCampaignPoster(result.data).then((refilled) => {
+          if (!refilled.ok || !refilled.data) {
+            return;
+          }
 
-        if (refilled.ok && refilled.data) {
           const { poster } = refilled.data;
 
           // 아직 저장하지 않고 고친 문구가 있으면 그 문구는 남긴다
@@ -192,7 +195,7 @@ export const CampaignFormLayout = () => {
               ? { ...poster, text: prev.text }
               : poster,
           );
-        }
+        });
       }
 
       return result;
