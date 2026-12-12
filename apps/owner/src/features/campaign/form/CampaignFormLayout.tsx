@@ -189,10 +189,15 @@ export const CampaignFormLayout = () => {
 
           const { poster } = refilled.data;
 
-          // 조회를 시작한 뒤 문구 저장이나 생성 완료로 포스터가 이미 바뀌었으면 늦게 온 조회로 덮지 않는다.
+          // 조회를 시작한 뒤 문구 저장이나 생성 완료로 포스터(ID, HTML, 슬롯)가 이미 바뀌었으면 늦게 온 조회로 덮지 않는다.
           // 아직 저장하지 않고 고친 문구가 있으면 그 문구는 남긴다
           setPoster((prev) => {
-            if (!prev || prev.html !== startedFrom.html) {
+            if (
+              !prev ||
+              prev.posterId !== startedFrom.posterId ||
+              prev.html !== startedFrom.html ||
+              JSON.stringify(prev.slots) !== JSON.stringify(startedFrom.slots)
+            ) {
               return prev;
             }
 
