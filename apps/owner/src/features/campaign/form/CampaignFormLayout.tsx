@@ -175,6 +175,8 @@ export const CampaignFormLayout = () => {
     stepKey: CampaignStepKey,
   ): Promise<ApiResult<string>> => {
     if (stepKey === 'coupon') {
+      // 저장하는 동안 먼저 시작한 조회가 도착해도 반영하지 않게 저장 전에 순번을 올린다
+      posterRefillSeqRef.current += 1;
       const result = await saveCouponStep(values.coupon);
 
       // 서버는 쿠폰 조건을 저장하면서 생성 포스터의 할인과 시간 글자를 새 조건으로 다시 채운다.
@@ -183,7 +185,6 @@ export const CampaignFormLayout = () => {
       // 다시 채운 포스터는 이미 서버에 저장돼 있으므로 불러오지 못해도 저장 결과는 바꾸지 않는다
       if (result.ok && values.poster) {
         const startedFrom = values.poster;
-        posterRefillSeqRef.current += 1;
         const seq = posterRefillSeqRef.current;
 
         void getCampaignPoster(result.data).then((refilled) => {
