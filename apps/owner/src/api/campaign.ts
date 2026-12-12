@@ -277,7 +277,6 @@ const NOT_EDITABLE_MESSAGE = '작성 중인 캠페인만 수정할 수 있습니
 const INVALID_COUPON_MESSAGE = '쿠폰 조건을 다시 확인해 주세요.';
 const INVALID_TARGET_MESSAGE = '노출 대상을 다시 확인해 주세요.';
 const INVALID_BUDGET_MESSAGE = '하루 예산과 집행 기간을 다시 확인해 주세요.';
-const INVALID_POSTER_MESSAGE = '포스터 내용을 다시 확인해 주세요.';
 const NOT_ACTIVE_OWNER_MESSAGE =
   '입점을 마친 점주만 캠페인을 만들 수 있습니다.';
 const POSTER_REQUIRED_MESSAGE = '포스터를 먼저 만들어 주세요.';
@@ -938,15 +937,6 @@ export const changeDailyBudget = async (
   }
 };
 
-// 포스터 생성 요청 본문. 글은 서버가 가게명, 쿠폰 조건, 쿠폰 사용 시간으로 채워 템플릿과 이미지만 보낸다
-const toPosterCreateRequest = ({
-  imageObjectKey,
-  templateId,
-}: CampaignPoster) => ({
-  templateId: Number(templateId),
-  objectKey: imageObjectKey,
-});
-
 // 포스터 문구 수정 실패. 화면 검사로 미리 막지만 서버가 거절하면 이유를 알린다
 const POSTER_TEXT_MESSAGES: Record<string, string> = {
   'POSTER-026':
@@ -954,7 +944,7 @@ const POSTER_TEXT_MESSAGES: Record<string, string> = {
   'POSTER-027':
     '글자 크기는 가게명 16~48px, 할인 문구 14~40px 사이로 정해 주세요.',
   'POSTER-001':
-    '이 템플릿은 문구를 고칠 수 없습니다. 다른 템플릿을 골라 주세요.',
+    '이 포스터는 문구를 고칠 수 없습니다. 포스터를 다시 만들어 주세요.',
   'POSTER-020': POSTER_REQUIRED_MESSAGE,
   'CAMPAIGN-001': NOT_ACTIVE_OWNER_MESSAGE,
   'CAMPAIGN-005': NOT_FOUND_MESSAGE,
@@ -986,46 +976,19 @@ const updatePosterText = async (
   }
 };
 
-// 등록 2단계 포스터 저장. 캠페인당 포스터는 1건이라, 이미 있으면 서버가 덮어쓴다.
-// 고친 문구는 포스터가 있어야 고칠 수 있어, 만든 뒤 응답의 슬롯 값과 다른 필드만 이어서 고친다.
-// 같은 템플릿으로 다시 만들면 서버가 고친 문구를 남기므로 그대로면 수정 요청을 보내지 않는다.
-// 등록 화면이 DRAFT인지 확인한 뒤에 부른다
+// 등록 2단계 포스터 저장. 포스터는 생성이 끝날 때 서버가 이미 저장했으므로, 고친 문구 중 서버에 저장된 슬롯 값과
+// 다른 필드만 수정한다. 바뀐 것이 없으면 요청을 보내지 않는다. 등록 화면이 DRAFT인지 확인한 뒤에 부른다
 export const savePosterStep = async (
   id: string,
   poster: CampaignPoster | null,
 ): Promise<ApiResult<null>> => {
-  // 템플릿이나 이미지가 없으면 포스터를 만들지 않는다
   if (!poster || !isPosterComplete(poster)) {
-    return { ok: false, message: INVALID_POSTER_MESSAGE };
+    return { ok: false, message: POSTER_REQUIRED_MESSAGE };
   }
 
-  try {
-    const { slots } = await request<PosterResponse>(
-      `/v1/owner/campaigns/${encodeURIComponent(id)}/poster`,
-      { method: 'POST', body: toPosterCreateRequest(poster) },
-    );
-    const patch = getPosterTextPatch(poster.text, slots);
+  const patch = getPosterTextPatch(poster.text, poster.slots);
 
-    return patch ? updatePosterText(id, patch) : { ok: true, data: null };
-  } catch (error) {
-    if (!(error instanceof ApiError)) {
-      return { ok: false };
-    }
-
-    switch (error.code) {
-      case 'CAMPAIGN-001':
-        return { ok: false, message: NOT_ACTIVE_OWNER_MESSAGE };
-      case 'CAMPAIGN-005':
-        return { ok: false, message: NOT_FOUND_MESSAGE };
-      case 'CAMPAIGN-006':
-        return { ok: false, message: NOT_EDITABLE_MESSAGE };
-    }
-
-    // 템플릿이 그사이 내려갔거나 이미지를 찾을 수 없는 등은 오류 코드가 정해지지 않아 서버 문구를 보여준다
-    return error.code && error.status >= 400 && error.status < 500
-      ? { ok: false, message: error.message }
-      : { ok: false };
-  }
+  return patch ? updatePosterText(id, patch) : { ok: true, data: null };
 };
 
 // 상태를 바꾸는 점주 처리. 요청 본문 없이 보내고, 이미 바뀐 상태면 서버가 다시 성공으로 돌려준다

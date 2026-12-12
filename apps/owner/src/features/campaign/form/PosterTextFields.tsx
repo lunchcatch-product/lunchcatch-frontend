@@ -12,7 +12,7 @@ import {
 
 interface FontSizeStepperProps {
   label: string;
-  // null이면 템플릿이 px로 정하지 않아 크기를 모른다
+  // null이면 포스터가 px로 정하지 않아 크기를 모른다
   value: number | null;
   rule: {
     minFontSizePx: number;
@@ -112,7 +112,7 @@ const CountedLabel = ({
 );
 
 export interface PosterTextFieldsProps {
-  // 지금 포스터에 들어가는 값. 고치지 않은 칸은 가게 이름, 빈 문구, 템플릿 크기로 채워 넘긴다
+  // 지금 포스터에 들어가는 값. 고치지 않은 칸은 서버에 저장된 글과 크기로 채워 넘긴다
   value: PosterTextValues;
   storeName: string;
   // 쿠폰 조건으로 만든 할인 기본 문구. 고칠 수 없다
