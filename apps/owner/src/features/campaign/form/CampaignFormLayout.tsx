@@ -180,6 +180,8 @@ export const CampaignFormLayout = () => {
       // 저장 흐름과 단계 이동은 기다리지 않는다. 기다리는 동안 이전 버튼을 눌러도 뒤늦게 이동이 다시 일어나지 않게 하기 위해서다.
       // 다시 채운 포스터는 이미 서버에 저장돼 있으므로 불러오지 못해도 저장 결과는 바꾸지 않는다
       if (result.ok && values.poster) {
+        const startedFrom = values.poster;
+
         void getCampaignPoster(result.data).then((refilled) => {
           if (!refilled.ok || !refilled.data) {
             return;
@@ -187,14 +189,18 @@ export const CampaignFormLayout = () => {
 
           const { poster } = refilled.data;
 
+          // 조회를 시작한 뒤 문구 저장이나 생성 완료로 포스터가 이미 바뀌었으면 늦게 온 조회로 덮지 않는다.
           // 아직 저장하지 않고 고친 문구가 있으면 그 문구는 남긴다
-          setPoster((prev) =>
-            prev &&
-            JSON.stringify(prev.text) !==
+          setPoster((prev) => {
+            if (!prev || prev.html !== startedFrom.html) {
+              return prev;
+            }
+
+            return JSON.stringify(prev.text) !==
               JSON.stringify(toPosterTextValues(prev.slots))
               ? { ...poster, text: prev.text }
-              : poster,
-          );
+              : poster;
+          });
         });
       }
 
