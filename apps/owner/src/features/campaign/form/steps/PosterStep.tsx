@@ -255,6 +255,7 @@ export const PosterStep = () => {
     campaignId,
     generatePoster,
     generation,
+    requestError,
     resumePosterTracking,
     setPoster,
     values,
@@ -469,6 +470,14 @@ export const PosterStep = () => {
               다시 확인하기
             </button>
           </div>
+        )}
+        {requestError && (
+          <p
+            className="text-center text-caption-mobile break-keep text-status-danger-fg"
+            role="alert"
+          >
+            {requestError}
+          </p>
         )}
         {generation.status === 'failed' && (
           <p

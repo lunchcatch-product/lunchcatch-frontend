@@ -151,7 +151,7 @@ export const CampaignFormProvider = ({
 
   // 포스터 생성은 단계 화면이 아니라 폼이 떠 있는 동안 이어진다. 그래야 확인 단계로 가도 끝난 포스터가 폼에 들어온다.
   // 작성 중인 저장된 캠페인을 다 불러온 뒤에만 조회한다
-  const { generation, generatePoster, resumePosterTracking } =
+  const { generation, generatePoster, requestError, resumePosterTracking } =
     usePosterGeneration(
       campaignId,
       loadState.status === 'loaded' &&
@@ -184,6 +184,7 @@ export const CampaignFormProvider = ({
           generation,
           platformSettings: loadState.platformSettings,
           reload,
+          requestError,
           resumePosterTracking,
           setPoster,
           updateStepValues,

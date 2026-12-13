@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import {
   type CampaignPoster,
+  carryEditedPosterText,
   getCampaignPoster,
   getPosterGeneration,
   getPosterGenerationFailureMessage,
@@ -58,6 +59,8 @@ export const usePosterGeneration = (
       ? { status: 'running', generationId }
       : { status: 'idle' };
   });
+  // 가장 최근 생성 요청이 거절된 사유. 앞 요청의 조회를 이어 가는 중에도 지우지 않고 보여준다
+  const [requestError, setRequestError] = useState<string>();
   // 생성 요청의 순번이다. 더 새 요청이 시작됐으면 먼저 보낸 요청의 늦은 응답은 버린다
   const requestSeqRef = useRef(0);
 
@@ -80,8 +83,12 @@ export const usePosterGeneration = (
 
   // 폼의 setPoster는 그릴 때마다 새로 만들어져, 조회 effect가 그때마다 다시 돌지 않게 effect 이벤트로 감싼다
   const applyCreatedPoster = useEffectEvent((created: CampaignPoster) =>
-    // 아직 저장하지 않은 고친 문구가 있으면 남긴다. 저장한 문구는 서버가 새 포스터에 이어 준다
-    setPoster((prev) => ({ ...created, text: prev?.text ?? created.text })),
+    // 아직 저장하지 않고 점주가 고친 필드만 남긴다. 고치지 않은 필드는 서버가 새 포스터에 이어 준 값을 쓴다
+    setPoster((prev) =>
+      prev
+        ? { ...created, text: carryEditedPosterText(prev, created) }
+        : created,
+    ),
   );
 
   // 만드는 동안 상태를 다시 조회한다. 끝나면 저장된 포스터를 불러온다.
@@ -185,6 +192,7 @@ export const usePosterGeneration = (
     requestSeqRef.current += 1;
     const seq = requestSeqRef.current;
 
+    setRequestError(undefined);
     setGeneration({ status: 'requesting' });
 
     const result = await requestPosterGeneration(campaignId, body);
@@ -195,18 +203,20 @@ export const usePosterGeneration = (
     }
 
     if (!result.ok) {
-      // 요청 중에 앞 폼이 보낸 요청의 접수 알림이 와서 버려졌다면(구독 effect) 그 ID가 저장소에 남아 있다. 그 요청을 이어서 조회한다
+      // 거절 사유는 추적 상태와 따로 둬서, 앞 요청의 조회를 이어 가도 사유가 사라지지 않게 한다
+      setRequestError(
+        result.message ??
+          '포스터를 만들지 못했어요. 잠시 후 다시 시도해 주세요.',
+      );
+
+      // 요청 중에 앞 폼이 보낸 요청의 접수 알림이 와서 버려졌거나 앞 요청의 결과를 못 불러온 채였다면 그 ID가 저장소에 남아 있다.
+      // 그 요청을 이어서 조회한다
       const acceptedId = readPendingPosterGeneration(campaignId);
 
       setGeneration(
         acceptedId
           ? { status: 'running', generationId: acceptedId }
-          : {
-              status: 'failed',
-              message:
-                result.message ??
-                '포스터를 만들지 못했어요. 잠시 후 다시 시도해 주세요.',
-            },
+          : { status: 'idle' },
       );
       return;
     }
@@ -226,5 +236,5 @@ export const usePosterGeneration = (
         : prev,
     );
 
-  return { generation, generatePoster, resumePosterTracking };
+  return { generation, generatePoster, requestError, resumePosterTracking };
 };

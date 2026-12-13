@@ -25,6 +25,8 @@ export interface CampaignFormContextValue {
   ) => void;
   // 포스터 생성의 진행 상태. 등록 폼이 떠 있는 동안 이어지므로 어느 단계에서 봐도 같다
   generation: PosterGenerationState;
+  // 가장 최근 생성 요청이 거절된 사유. 없으면 undefined
+  requestError: string | undefined;
   // 포스터 생성을 요청하고, 접수되면 끝날 때까지 상태를 조회해 만든 포스터를 폼에 넣는다
   generatePoster: (body: PosterGenerationRequest) => Promise<void>;
   // 만든 포스터를 불러오지 못했거나 생성 상태를 확인하지 못해 멈췄을 때 같은 요청의 조회를 다시 시작한다

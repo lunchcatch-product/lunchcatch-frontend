@@ -1,9 +1,5 @@
 import type { CampaignValues } from '@owner/api/campaign';
-import {
-  type CampaignPoster,
-  type PosterTextValues,
-  toPosterTextValues,
-} from '@owner/api/poster';
+import { type CampaignPoster, carryEditedPosterText } from '@owner/api/poster';
 
 // 등록 중 포인트를 충전하러 결제 화면으로 갈 때 작성 중인 값을 잠시 저장해 둔다.
 // 결제창이 페이지를 옮기면 앱을 처음부터 다시 그려, 아직 저장하지 않은 단계(예: 하루 예산)의 입력값이 사라지기 때문이다.
@@ -106,23 +102,11 @@ export const restoreCampaignDraft = (
     return { ...draft, poster: serverPoster };
   }
 
-  const draftText = draftPoster.text;
-  const draftBase = toPosterTextValues(draftPoster.slots);
-  const serverText =
-    serverPoster.text ?? toPosterTextValues(serverPoster.slots);
-  const pick = <K extends keyof PosterTextValues>(key: K) =>
-    draftText[key] !== draftBase[key] ? draftText[key] : serverText[key];
-
   return {
     ...draft,
     poster: {
       ...serverPoster,
-      text: {
-        eventName: pick('eventName'),
-        eventNameFontSizePx: pick('eventNameFontSizePx'),
-        discountSuffix: pick('discountSuffix'),
-        discountFontSizePx: pick('discountFontSizePx'),
-      },
+      text: carryEditedPosterText(draftPoster, serverPoster),
     },
   };
 };
