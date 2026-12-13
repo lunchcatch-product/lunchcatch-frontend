@@ -23,7 +23,7 @@ name: Slack 알림
 
 on:
   # CODEOWNERS 자동 지정에도 뜬다. 초안 PR 은 Ready for review 시점에 뜬다.
-  # 리뷰어가 여럿이면 사람마다 한 번씩 뜨므로 contract 변경은 메시지가 넷까지 간다.
+  # 리뷰어가 여럿이면 사람마다 한 번씩 뜬다.
   pull_request:
     types: [review_requested]
 
