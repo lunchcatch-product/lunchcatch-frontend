@@ -1,0 +1,23 @@
+# 리뷰어로 등록된 사람을 Slack 에서 멘션한다.
+#
+# 보내는 코드는 조직 저장소 lunchcatch-product/.github 의 재사용 워크플로우가 갖는다.
+# 이 파일은 그것을 부르기만 한다. 채널은 이 저장소의 시크릿 SLACK_WEBHOOK_ACTIVITY 가 정하고,
+# 멤버 ID 맵 SLACK_MEMBER_IDS 는 조직 시크릿을 쓴다. 설정 절차는 lunchcatch-backend 의
+# docs/workflow/런치캐치_팀_알림_운영.md 에 있다.
+
+name: Slack 알림
+
+on:
+  # CODEOWNERS 자동 지정에도 뜬다. 초안 PR 은 Ready for review 시점에 뜬다.
+  # 리뷰어가 여럿이면 사람마다 한 번씩 뜬다.
+  pull_request:
+    types: [review_requested]
+
+# 재사용 워크플로우는 이벤트 페이로드만 읽는다. 저장소에 접근할 일이 없다.
+permissions: {}
+
+jobs:
+  notify:
+    name: 리뷰 요청 알림
+    uses: lunchcatch-product/.github/.github/workflows/slack-review-notify.yml@main
+    secrets: inherit
