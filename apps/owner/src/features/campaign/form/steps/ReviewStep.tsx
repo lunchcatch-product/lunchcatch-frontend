@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link, useOutletContext } from 'react-router';
-import { Info } from 'lucide-react';
+import { Info, RotateCw } from 'lucide-react';
 
 import {
   isBudgetStepComplete,
@@ -100,6 +100,10 @@ export const ReviewStep = () => {
     useState<Loadable<SavedPoster | 'none'>>();
   // savedPoster를 불러온 때의 폼 포스터 HTML. 그 뒤 생성이 끝나 폼의 포스터가 바뀌었으면 불러온 포스터가 옛것이다
   const [fetchedForHtml, setFetchedForHtml] = useState<string>();
+  // 이 화면에 들어올 때의 폼 포스터 HTML. 그대로면 쿠폰 저장 뒤 재조회가 실패해 옛 HTML일 수 있어 대신 보여주지 않는다
+  const [enteredHtml] = useState(posterHtml);
+  // 값이 바뀌면 서버 포스터를 다시 불러온다
+  const [posterRequestId, setPosterRequestId] = useState(0);
   // 활성화를 막을지 판단하는 레이아웃이 불러온 잔액을 그대로 보여준다
   const { balance, retryBalance } = useOutletContext<ReviewOutletContext>();
 
@@ -132,15 +136,18 @@ export const ReviewStep = () => {
     return () => {
       ignore = true;
     };
-  }, [campaignId, posterId, posterHtml]);
+  }, [campaignId, posterId, posterHtml, posterRequestId]);
 
-  // 불러온 포스터가 폼의 포스터보다 새로우면 그것을, 아니면(다시 불러오는 중이거나 실패했으면) 폼에 들어온 서버 포스터를 보여준다
+  // 불러온 포스터가 폼의 포스터보다 새로우면 그것을 보여준다. 아니면(다시 불러오는 중이거나 실패했으면) 이 화면에 있는 동안
+  // 생성이 끝나 폼에 들어온 서버 포스터를 대신 보여준다. 들어올 때부터 있던 폼 포스터는 옛것일 수 있어 대신 쓰지 않는다
+  const fetchedHtml =
+    savedPoster && savedPoster !== 'none' ? savedPoster.html : undefined;
   const previewHtml =
-    savedPoster &&
-    savedPoster !== 'none' &&
-    (fetchedForHtml === posterHtml || !posterHtml)
-      ? savedPoster.html
-      : posterHtml;
+    fetchedHtml && (fetchedForHtml === posterHtml || !posterHtml)
+      ? fetchedHtml
+      : posterHtml !== enteredHtml
+        ? posterHtml
+        : undefined;
 
   const discountTarget = getDiscountTargetValue(coupon, menus);
   const isBudgetComplete = isBudgetStepComplete(budget, platformSettings);
@@ -216,13 +223,28 @@ export const ReviewStep = () => {
             </div>
           </div>
         ) : (
-          <p className="mt-3 text-body-sm-mobile text-text-secondary">
-            {savedPoster === undefined
-              ? '포스터를 불러오는 중이에요'
-              : savedPoster === null
-                ? '포스터를 불러오지 못했어요'
-                : '아직 포스터를 만들지 않았어요'}
-          </p>
+          <div className="mt-3 flex items-center justify-between gap-2">
+            <p className="text-body-sm-mobile text-text-secondary">
+              {savedPoster === undefined
+                ? '포스터를 불러오는 중이에요'
+                : savedPoster === null
+                  ? '포스터를 불러오지 못했어요'
+                  : '아직 포스터를 만들지 않았어요'}
+            </p>
+            {savedPoster === null && (
+              <button
+                className="flex h-11 shrink-0 items-center gap-1 rounded-full px-2 text-caption-mobile font-semibold text-text-primary hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-action-primary"
+                onClick={() => {
+                  setSavedPoster(undefined);
+                  setPosterRequestId((id) => id + 1);
+                }}
+                type="button"
+              >
+                <RotateCw aria-hidden="true" className="size-3.5" />
+                다시 시도
+              </button>
+            )}
+          </div>
         )}
       </ReviewSection>
 

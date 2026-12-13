@@ -255,7 +255,7 @@ export const PosterStep = () => {
     campaignId,
     generatePoster,
     generation,
-    retryPosterResult,
+    resumePosterTracking,
     setPoster,
     values,
   } = useCampaignForm();
@@ -446,11 +446,27 @@ export const PosterStep = () => {
             포스터는 만들었지만 불러오지 못했어요.
             <button
               className="flex h-11 items-center gap-1 rounded-full px-2 font-semibold text-text-primary hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-action-primary"
-              onClick={retryPosterResult}
+              onClick={resumePosterTracking}
               type="button"
             >
               <RotateCw aria-hidden="true" className="size-3.5" />
               다시 불러오기
+            </button>
+          </div>
+        )}
+        {generation.status === 'statusUnknown' && (
+          <div
+            className="flex flex-col items-center gap-1 text-center text-caption-mobile break-keep text-status-danger-fg"
+            role="alert"
+          >
+            포스터를 만드는 상태를 확인하지 못했어요.
+            <button
+              className="flex h-11 items-center gap-1 rounded-full px-2 font-semibold text-text-primary hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-action-primary"
+              onClick={resumePosterTracking}
+              type="button"
+            >
+              <RotateCw aria-hidden="true" className="size-3.5" />
+              다시 확인하기
             </button>
           </div>
         )}

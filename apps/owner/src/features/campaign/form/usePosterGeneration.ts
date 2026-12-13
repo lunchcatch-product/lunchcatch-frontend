@@ -19,13 +19,15 @@ import {
 } from './posterGenerationStorage';
 
 // 생성 요청의 진행 상태. 만드는 동안에는 생성 요청 ID로 상태를 다시 조회한다.
-// resultFailed는 생성은 끝났지만 만든 포스터를 불러오지 못한 상태라, 추적하던 ID를 남겨 결과만 다시 가져올 수 있게 한다
+// resultFailed는 생성은 끝났지만 만든 포스터를 불러오지 못한 상태라, 추적하던 ID를 남겨 결과만 다시 가져올 수 있게 한다.
+// statusUnknown은 상태 조회가 계속 실패해 생성 중인지 알 수 없는 상태라 확인 단계의 활성화를 막지 않고, 다시 확인할 수 있게 ID를 남긴다
 export type PosterGenerationState =
   | { status: 'idle' }
   | { status: 'requesting' }
   | { status: 'running'; generationId: string }
   | { status: 'failed'; message: string }
-  | { status: 'resultFailed'; generationId: string };
+  | { status: 'resultFailed'; generationId: string }
+  | { status: 'statusUnknown'; generationId: string };
 
 // 요청을 보냈거나 만드는 중이면 서버가 포스터를 곧 바꾼다
 export const isPosterGenerating = ({ status }: PosterGenerationState) =>
@@ -33,6 +35,9 @@ export const isPosterGenerating = ({ status }: PosterGenerationState) =>
 
 // 생성이 끝난 뒤 결과 조회가 실패하면 이 횟수까지 결과만 다시 조회한다
 const RESULT_FETCH_MAX_ATTEMPTS = 3;
+
+// 상태 조회가 연달아 이 횟수만큼 실패하면(POSTER-031 제외) 생성 중인지 알 수 없는 상태로 둔다
+const STATUS_POLL_MAX_FAILURES = 5;
 
 type SetPoster = (
   updater: (prev: CampaignPoster | null) => CampaignPoster | null,
@@ -89,6 +94,7 @@ export const usePosterGeneration = (
     let ignore = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let resultAttempts = 0;
+    let statusFailures = 0;
 
     const finish = (next: PosterGenerationState) => {
       clearPendingPosterGeneration(campaignId);
@@ -135,9 +141,21 @@ export const usePosterGeneration = (
           return;
         }
 
+        statusFailures += 1;
+
+        if (statusFailures >= STATUS_POLL_MAX_FAILURES) {
+          setGeneration({
+            status: 'statusUnknown',
+            generationId: runningGenerationId,
+          });
+          return;
+        }
+
         timer = setTimeout(poll, POSTER_GENERATION_POLL_INTERVAL_MS);
         return;
       }
+
+      statusFailures = 0;
 
       if (!isPosterGenerationDone(result.data)) {
         timer = setTimeout(poll, POSTER_GENERATION_POLL_INTERVAL_MS);
@@ -177,12 +195,19 @@ export const usePosterGeneration = (
     }
 
     if (!result.ok) {
-      setGeneration({
-        status: 'failed',
-        message:
-          result.message ??
-          '포스터를 만들지 못했어요. 잠시 후 다시 시도해 주세요.',
-      });
+      // 요청 중에 앞 폼이 보낸 요청의 접수 알림이 와서 버려졌다면(구독 effect) 그 ID가 저장소에 남아 있다. 그 요청을 이어서 조회한다
+      const acceptedId = readPendingPosterGeneration(campaignId);
+
+      setGeneration(
+        acceptedId
+          ? { status: 'running', generationId: acceptedId }
+          : {
+              status: 'failed',
+              message:
+                result.message ??
+                '포스터를 만들지 못했어요. 잠시 후 다시 시도해 주세요.',
+            },
+      );
       return;
     }
 
@@ -193,13 +218,13 @@ export const usePosterGeneration = (
     });
   };
 
-  // 만든 포스터를 불러오지 못해 멈춘 상태에서 같은 요청의 결과만 다시 가져온다
-  const retryPosterResult = () =>
+  // 결과를 불러오지 못했거나 상태를 확인하지 못해 멈춘 상태에서 같은 요청의 조회를 다시 시작한다
+  const resumePosterTracking = () =>
     setGeneration((prev) =>
-      prev.status === 'resultFailed'
+      prev.status === 'resultFailed' || prev.status === 'statusUnknown'
         ? { status: 'running', generationId: prev.generationId }
         : prev,
     );
 
-  return { generation, generatePoster, retryPosterResult };
+  return { generation, generatePoster, resumePosterTracking };
 };
