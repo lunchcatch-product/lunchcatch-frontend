@@ -95,9 +95,10 @@ jobs:
           # 전부 continue-on-error 로 덮으면 폐기된 웹훅을 영원히 모른다. 알림이 조용히
           # 죽는 것이 이 워크플로가 막으려는 바로 그 실패라서 그 경우는 빨간 X 로 남긴다.
           # Slack 이 흔들려 멈춘 것은 다음 PR 에서 알아서 복구되므로 경고로 끝낸다.
-          # curl 의 --retry 는 타임아웃과 5xx 와 429 만 다시 보내고 4xx 는 보내지 않는다.
+          # curl 의 --retry 는 타임아웃과 5xx 와 429 만 다시 보내고 그 밖의 4xx 는 보내지 않는다. 다시 보내도 429 면 일시 제한이라 경고로 끝낸다.
           case "$CODE" in
             2*) ;;
+            429) echo "::warning::Slack 이 HTTP 429 로 호출을 제한했다. 일시 장애로 보고 넘긴다." ;;
             4*) echo "::error::Slack 이 HTTP $CODE 로 거부했다. 웹훅이 폐기됐거나 URL 이 틀렸다. SLACK_WEBHOOK_ACTIVITY 를 다시 등록한다."
                 exit 1 ;;
             *)  echo "::warning::Slack 호출이 실패했다(HTTP $CODE). 일시 장애로 보고 넘긴다." ;;
