@@ -18,12 +18,16 @@ import type { ApiResult } from '@owner/api/types';
 import { SkeletonBlock } from '@owner/ui/SkeletonBlock/SkeletonBlock';
 import { TopBar } from '@owner/ui/TopBar/TopBar';
 
-import { takeCampaignDraft } from './campaignDraftStorage';
+import {
+  restoreCampaignDraft,
+  takeCampaignDraft,
+} from './campaignDraftStorage';
 import {
   CampaignFormContext,
   type CampaignFormContextValue,
 } from './campaignFormContext';
 import { NEW_CAMPAIGN_ID } from './campaignSteps';
+import { usePosterGeneration } from './usePosterGeneration';
 
 const LIST_PATH = '/campaigns';
 
@@ -107,10 +111,12 @@ export const CampaignFormProvider = ({
         }
 
         const { budget, coupon, poster, status, target } = campaignResult.data;
-        // 충전하러 결제 화면에 다녀왔으면 떠나기 전에 작성 중이던 값으로 이어 쓴다 (campaignDraftStorage)
-        setValues(
-          takeCampaignDraft(campaignId) ?? { budget, coupon, poster, target },
-        );
+        // 충전하러 결제 화면에 다녀왔으면 떠나기 전에 작성 중이던 값으로 이어 쓴다. 포스터는 방금 불러온 서버 포스터를 앞세운다
+        // (campaignDraftStorage)
+        const loaded = { budget, coupon, poster, target };
+        const draft = takeCampaignDraft(campaignId);
+
+        setValues(draft ? restoreCampaignDraft(draft, loaded) : loaded);
         setLoadState({
           status: 'loaded',
           campaignStatus: status,
@@ -132,6 +138,28 @@ export const CampaignFormProvider = ({
 
   const reload = () => setRequestId((value) => value + 1);
 
+  const setPoster: CampaignFormContextValue['setPoster'] = (poster) => {
+    setValues((prev) =>
+      prev
+        ? {
+            ...prev,
+            poster: typeof poster === 'function' ? poster(prev.poster) : poster,
+          }
+        : prev,
+    );
+  };
+
+  // 포스터 생성은 단계 화면이 아니라 폼이 떠 있는 동안 이어진다. 그래야 확인 단계로 가도 끝난 포스터가 폼에 들어온다.
+  // 작성 중인 저장된 캠페인을 다 불러온 뒤에만 조회한다
+  const { generation, generatePoster, retryPosterResult } = usePosterGeneration(
+    campaignId,
+    loadState.status === 'loaded' &&
+      values !== null &&
+      loadState.campaignStatus === 'DRAFT' &&
+      campaignId !== NEW_CAMPAIGN_ID,
+    setPoster,
+  );
+
   if (loadState.status === 'loaded' && values) {
     // 작성 중인 캠페인만 수정할 수 있으므로 다른 상태면 상세 화면으로 보낸다
     if (loadState.campaignStatus !== 'DRAFT') {
@@ -147,24 +175,15 @@ export const CampaignFormProvider = ({
       );
     };
 
-    const setPoster: CampaignFormContextValue['setPoster'] = (poster) => {
-      setValues((prev) =>
-        prev
-          ? {
-              ...prev,
-              poster:
-                typeof poster === 'function' ? poster(prev.poster) : poster,
-            }
-          : prev,
-      );
-    };
-
     return (
       <CampaignFormContext
         value={{
           campaignId,
+          generatePoster,
+          generation,
           platformSettings: loadState.platformSettings,
           reload,
+          retryPosterResult,
           setPoster,
           updateStepValues,
           values,

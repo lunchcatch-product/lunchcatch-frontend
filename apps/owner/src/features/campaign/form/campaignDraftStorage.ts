@@ -1,4 +1,9 @@
 import type { CampaignValues } from '@owner/api/campaign';
+import {
+  type CampaignPoster,
+  type PosterTextValues,
+  toPosterTextValues,
+} from '@owner/api/poster';
 
 // 등록 중 포인트를 충전하러 결제 화면으로 갈 때 작성 중인 값을 잠시 저장해 둔다.
 // 결제창이 페이지를 옮기면 앱을 처음부터 다시 그려, 아직 저장하지 않은 단계(예: 하루 예산)의 입력값이 사라지기 때문이다.
@@ -56,4 +61,53 @@ export const takeCampaignDraft = (
   } catch {
     return undefined;
   }
+};
+
+// 결제 중에 앱이 새 버전으로 바뀌면 임시 폼의 포스터가 옛 모양일 수 있다(예: slots가 없다).
+// 지금 계약대로 읽을 수 있는 필드가 다 있을 때만 포스터로 본다
+const isReadablePoster = (poster: unknown): poster is CampaignPoster => {
+  if (typeof poster !== 'object' || poster === null) {
+    return false;
+  }
+
+  const { html, posterId, slots, text } = poster as Partial<CampaignPoster>;
+
+  return (
+    typeof posterId === 'string' &&
+    typeof html === 'string' &&
+    typeof slots?.eventName?.text === 'string' &&
+    typeof slots.discount?.baseText === 'string' &&
+    typeof slots.discount.suffix === 'string' &&
+    typeof slots.period?.text === 'string' &&
+    (text === null ||
+      (typeof text === 'object' &&
+        typeof text.eventName === 'string' &&
+        typeof text.discountSuffix === 'string'))
+  );
+};
+
+const isSameText = (a: PosterTextValues, b: PosterTextValues) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+// 임시 폼의 입력값에 방금 서버에서 불러온 값을 견줘 이어 쓸 값을 만든다.
+// 포스터는 충전하러 간 사이 생성이 끝나 서버의 포스터가 바뀌었을 수 있어 서버 것을 앞세운다.
+// 임시 폼의 포스터가 같은 포스터(posterId)이고 아직 저장하지 않고 고친 문구가 있을 때만 그 문구를 남긴다.
+// 임시 폼의 포스터를 읽을 수 없으면(옛 모양) 버리고 서버의 포스터를 쓴다
+export const restoreCampaignDraft = (
+  draft: CampaignValues,
+  loaded: CampaignValues,
+): CampaignValues => {
+  const { poster: serverPoster } = loaded;
+  const draftPoster = isReadablePoster(draft.poster) ? draft.poster : null;
+
+  if (
+    !serverPoster ||
+    !draftPoster?.text ||
+    draftPoster.posterId !== serverPoster.posterId ||
+    isSameText(draftPoster.text, toPosterTextValues(draftPoster.slots))
+  ) {
+    return { ...draft, poster: serverPoster };
+  }
+
+  return { ...draft, poster: { ...serverPoster, text: draftPoster.text } };
 };

@@ -38,6 +38,7 @@ import {
 } from '../campaignSteps';
 import { PointSummary } from '../PointSummary';
 import { useCampaignForm } from '../useCampaignForm';
+import { isPosterGenerating } from '../usePosterGeneration';
 import type { ReviewOutletContext } from '../useReviewBalance';
 
 const POSTER_PREVIEW_WIDTH = 200;
@@ -87,8 +88,11 @@ const findStep = (id: CampaignStep['id']) =>
 
 // 등록 5단계: 앞 단계 입력을 한눈에 확인하고, 잔액을 안내한 뒤 활성화를 요청한다
 export const ReviewStep = () => {
-  const { campaignId, platformSettings, values } = useCampaignForm();
+  const { campaignId, generation, platformSettings, values } =
+    useCampaignForm();
   const { budget, coupon, poster, target } = values;
+  const posterId = poster?.posterId;
+  const posterHtml = poster?.html;
   // 할인 대상의 메뉴 이름에 쓴다
   const [menus, setMenus] = useState<Loadable<StoreMenu[]>>();
   // 서버가 만든 완성 포스터. 아직 만들지 않았으면 'none'
@@ -105,17 +109,27 @@ export const ReviewStep = () => {
         setMenus(result.ok ? result.data.menus : null);
       }
     });
-    getCampaignPoster(campaignId).then((result) => {
-      if (!ignore) {
-        setSavedPoster(result.ok ? (result.data ?? 'none') : null);
-      }
-    });
 
     // 응답 전에 화면을 벗어나면 결과를 버린다
     return () => {
       ignore = true;
     };
   }, [campaignId]);
+
+  // 들어올 때 한 번만 보면 이 화면에서 생성이 끝나도 옛 포스터가 남는다. 폼의 포스터가 바뀌면 서버의 포스터를 다시 불러온다
+  useEffect(() => {
+    let ignore = false;
+
+    getCampaignPoster(campaignId).then((result) => {
+      if (!ignore) {
+        setSavedPoster(result.ok ? (result.data ?? 'none') : null);
+      }
+    });
+
+    return () => {
+      ignore = true;
+    };
+  }, [campaignId, posterId, posterHtml]);
 
   const discountTarget = getDiscountTargetValue(coupon, menus);
   const isBudgetComplete = isBudgetStepComplete(budget, platformSettings);
@@ -175,6 +189,15 @@ export const ReviewStep = () => {
         step={findStep('poster')}
       >
         {/* 2단계에서 입력한 글이 아니라 서버가 만든 포스터를 보여준다. 서버가 아직 글을 받지 않아 글이 다를 수 있다 */}
+        {isPosterGenerating(generation) && (
+          <p
+            className="mt-3 text-caption-mobile break-keep text-status-warning-fg"
+            role="status"
+          >
+            포스터를 만드는 중이에요. 끝나면 새 포스터로 바뀌고, 그때까지
+            활성화를 요청할 수 없어요.
+          </p>
+        )}
         {savedPoster && savedPoster !== 'none' ? (
           <div className="mt-3 flex justify-center">
             <div className="overflow-hidden rounded-lg border border-border-subtle">

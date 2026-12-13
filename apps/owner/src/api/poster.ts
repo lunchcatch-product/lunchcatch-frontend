@@ -93,6 +93,12 @@ export interface CampaignPoster {
 export const isPosterComplete = (poster: CampaignPoster | null) =>
   poster !== null;
 
+// 같은 포스터인지. 다시 만들어도 ID가 같을 수 있어 HTML과 서버에 저장된 슬롯까지 견준다
+export const isSamePoster = (a: CampaignPoster, b: CampaignPoster) =>
+  a.posterId === b.posterId &&
+  a.html === b.html &&
+  JSON.stringify(a.slots) === JSON.stringify(b.slots);
+
 // 포스터의 글 슬롯 이름과 화면 값 이름이 달라 여기서 맞춘다
 const textSlots = {
   eventName: 'eventName',
