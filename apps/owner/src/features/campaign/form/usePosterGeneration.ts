@@ -15,6 +15,7 @@ import {
   clearPendingPosterGeneration,
   readPendingPosterGeneration,
   savePendingPosterGeneration,
+  subscribePendingPosterGeneration,
 } from './posterGenerationStorage';
 
 // 생성 요청의 진행 상태. 만드는 동안에는 생성 요청 ID로 상태를 다시 조회한다.
@@ -54,6 +55,20 @@ export const usePosterGeneration = (
   });
   // 생성 요청의 순번이다. 더 새 요청이 시작됐으면 먼저 보낸 요청의 늦은 응답은 버린다
   const requestSeqRef = useRef(0);
+
+  // 응답 전에 폼을 나갔다가 같은 캠페인의 폼을 다시 열면, 앞 폼이 보낸 요청의 접수 응답이 이 폼에 알림으로 온다.
+  // 이 폼이 아무것도 만들지 않을 때만 이어서 조회한다. 이 폼이 보냈거나 조회 중인 더 새 요청이 있으면 그 알림은 버린다
+  useEffect(
+    () =>
+      subscribePendingPosterGeneration(campaignId, (generationId) =>
+        setGeneration((prev) =>
+          prev.status === 'requesting' || prev.status === 'running'
+            ? prev
+            : { status: 'running', generationId },
+        ),
+      ),
+    [campaignId],
+  );
 
   const runningGenerationId =
     generation.status === 'running' ? generation.generationId : null;

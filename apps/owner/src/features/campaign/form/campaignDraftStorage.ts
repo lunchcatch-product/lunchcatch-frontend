@@ -86,12 +86,10 @@ const isReadablePoster = (poster: unknown): poster is CampaignPoster => {
   );
 };
 
-const isSameText = (a: PosterTextValues, b: PosterTextValues) =>
-  JSON.stringify(a) === JSON.stringify(b);
-
 // 임시 폼의 입력값에 방금 서버에서 불러온 값을 견줘 이어 쓸 값을 만든다.
 // 포스터는 충전하러 간 사이 생성이 끝나 서버의 포스터가 바뀌었을 수 있어 서버 것을 앞세운다.
-// 임시 폼의 포스터가 같은 포스터(posterId)이고 아직 저장하지 않고 고친 문구가 있을 때만 그 문구를 남긴다.
+// 임시 폼의 포스터가 같은 포스터(posterId)이면, 임시 폼의 슬롯과 견줘 점주가 실제로 고친 필드만 서버 문구 위에 남긴다.
+// 고치지 않은 필드는 서버 값을 쓴다. 다른 화면에서 저장한 문구를 옛 값으로 되돌리지 않기 위해서다.
 // 임시 폼의 포스터를 읽을 수 없으면(옛 모양) 버리고 서버의 포스터를 쓴다
 export const restoreCampaignDraft = (
   draft: CampaignValues,
@@ -103,11 +101,28 @@ export const restoreCampaignDraft = (
   if (
     !serverPoster ||
     !draftPoster?.text ||
-    draftPoster.posterId !== serverPoster.posterId ||
-    isSameText(draftPoster.text, toPosterTextValues(draftPoster.slots))
+    draftPoster.posterId !== serverPoster.posterId
   ) {
     return { ...draft, poster: serverPoster };
   }
 
-  return { ...draft, poster: { ...serverPoster, text: draftPoster.text } };
+  const draftText = draftPoster.text;
+  const draftBase = toPosterTextValues(draftPoster.slots);
+  const serverText =
+    serverPoster.text ?? toPosterTextValues(serverPoster.slots);
+  const pick = <K extends keyof PosterTextValues>(key: K) =>
+    draftText[key] !== draftBase[key] ? draftText[key] : serverText[key];
+
+  return {
+    ...draft,
+    poster: {
+      ...serverPoster,
+      text: {
+        eventName: pick('eventName'),
+        eventNameFontSizePx: pick('eventNameFontSizePx'),
+        discountSuffix: pick('discountSuffix'),
+        discountFontSizePx: pick('discountFontSizePx'),
+      },
+    },
+  };
 };

@@ -98,6 +98,8 @@ export const ReviewStep = () => {
   // 서버가 만든 완성 포스터. 아직 만들지 않았으면 'none'
   const [savedPoster, setSavedPoster] =
     useState<Loadable<SavedPoster | 'none'>>();
+  // savedPoster를 불러온 때의 폼 포스터 HTML. 그 뒤 생성이 끝나 폼의 포스터가 바뀌었으면 불러온 포스터가 옛것이다
+  const [fetchedForHtml, setFetchedForHtml] = useState<string>();
   // 활성화를 막을지 판단하는 레이아웃이 불러온 잔액을 그대로 보여준다
   const { balance, retryBalance } = useOutletContext<ReviewOutletContext>();
 
@@ -123,6 +125,7 @@ export const ReviewStep = () => {
     getCampaignPoster(campaignId).then((result) => {
       if (!ignore) {
         setSavedPoster(result.ok ? (result.data ?? 'none') : null);
+        setFetchedForHtml(posterHtml);
       }
     });
 
@@ -130,6 +133,14 @@ export const ReviewStep = () => {
       ignore = true;
     };
   }, [campaignId, posterId, posterHtml]);
+
+  // 불러온 포스터가 폼의 포스터보다 새로우면 그것을, 아니면(다시 불러오는 중이거나 실패했으면) 폼에 들어온 서버 포스터를 보여준다
+  const previewHtml =
+    savedPoster &&
+    savedPoster !== 'none' &&
+    (fetchedForHtml === posterHtml || !posterHtml)
+      ? savedPoster.html
+      : posterHtml;
 
   const discountTarget = getDiscountTargetValue(coupon, menus);
   const isBudgetComplete = isBudgetStepComplete(budget, platformSettings);
@@ -198,13 +209,10 @@ export const ReviewStep = () => {
             활성화를 요청할 수 없어요.
           </p>
         )}
-        {savedPoster && savedPoster !== 'none' ? (
+        {previewHtml ? (
           <div className="mt-3 flex justify-center">
             <div className="overflow-hidden rounded-lg border border-border-subtle">
-              <PosterPreview
-                html={savedPoster.html}
-                width={POSTER_PREVIEW_WIDTH}
-              />
+              <PosterPreview html={previewHtml} width={POSTER_PREVIEW_WIDTH} />
             </div>
           </div>
         ) : (
