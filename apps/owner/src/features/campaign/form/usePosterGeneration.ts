@@ -104,8 +104,15 @@ export const usePosterGeneration = (
     let statusFailures = 0;
 
     const finish = (next: PosterGenerationState) => {
-      clearPendingPosterGeneration(campaignId);
-      setGeneration(next);
+      // 추적한 ID만 정리한다. 그사이 다른 요청이 접수되어 남아 있으면 그 추적으로 넘긴다
+      const otherId = clearPendingPosterGeneration(
+        campaignId,
+        runningGenerationId,
+      );
+
+      setGeneration(
+        otherId ? { status: 'running', generationId: otherId } : next,
+      );
     };
 
     // 생성은 성공했으므로 결과 조회가 실패해도 생성 실패로 보지 않는다. 추적하던 ID를 지우지 않고 결과만 다시 조회한다
