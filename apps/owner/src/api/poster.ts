@@ -222,8 +222,13 @@ export const carryEditedPosterText = (
 
   const fromText = from.text;
   const fromBase = toPosterTextValues(from.slots);
+  // 글은 저장 시 비교(getPosterTextPatch)처럼 앞뒤 공백을 자른 값으로 견준다
+  const normalize = (value: string | number | null) =>
+    typeof value === 'string' ? value.trim() : value;
   const pick = <K extends keyof PosterTextValues>(key: K) =>
-    fromText[key] !== fromBase[key] ? fromText[key] : toText[key];
+    normalize(fromText[key]) !== normalize(fromBase[key])
+      ? fromText[key]
+      : toText[key];
 
   return {
     eventName: pick('eventName'),

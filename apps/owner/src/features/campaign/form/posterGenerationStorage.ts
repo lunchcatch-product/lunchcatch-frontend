@@ -57,10 +57,22 @@ export const readPendingPosterGeneration = (campaignId: string) => {
   }
 };
 
-export const clearPendingPosterGeneration = (campaignId: string) => {
+// 추적을 끝낸 요청(generationId)의 기록만 지운다. 그사이 다른 요청이 접수되어 키를 덮었으면 지우지 않고 그 ID를 돌려줘 이어서 조회하게 한다
+export const clearPendingPosterGeneration = (
+  campaignId: string,
+  generationId: string,
+) => {
+  const stored = readPendingPosterGeneration(campaignId);
+
+  if (stored !== null && stored !== generationId) {
+    return stored;
+  }
+
   try {
     sessionStorage.removeItem(keyOf(campaignId));
   } catch {
     // 지우지 못해도 다음에 조회하면 끝난 상태라 바로 지운다
   }
+
+  return null;
 };
