@@ -2,7 +2,6 @@ import {
   type ChangeEvent,
   type ReactNode,
   useEffect,
-  useEffectEvent,
   useId,
   useState,
 } from 'react';
@@ -18,19 +17,13 @@ import {
 import {
   type CampaignPoster,
   countPosterTextLength,
-  getCampaignPoster,
-  getPosterGeneration,
-  getPosterGenerationFailureMessage,
-  isPosterGenerationDone,
   joinDiscountText,
-  POSTER_GENERATION_POLL_INTERVAL_MS,
   POSTER_PHOTO_RULES,
   POSTER_PROMPT_MAX_LENGTH,
   POSTER_TEXT_RULES,
   type PosterSlotValues,
   type PosterTextValues,
   preparePosterImageUpload,
-  requestPosterGeneration,
   toPosterTextInput,
   toPosterTextValues,
 } from '@owner/api/poster';
@@ -41,14 +34,9 @@ import { SkeletonBlock } from '@owner/ui/SkeletonBlock/SkeletonBlock';
 import { StatusMessage } from '@owner/ui/StatusMessage/StatusMessage';
 
 import { PosterPreview } from '../../PosterPreview';
-import {
-  clearPendingPosterGeneration,
-  readPendingPosterGeneration,
-  savePendingPosterGeneration,
-  subscribePendingPosterGeneration,
-} from '../posterGenerationStorage';
 import { PosterTextFields } from '../PosterTextFields';
 import { useCampaignForm } from '../useCampaignForm';
+import { isPosterGenerating } from '../usePosterGeneration';
 
 // 할인 기본 문구는 서버가 포스터를 만들 때 채우는 형식을 따른다 (예: 전체 메뉴 1000원 할인).
 // 포스터를 만든 뒤 쿠폰 조건이 바뀌었는지 견줄 때 쓴다
@@ -86,13 +74,6 @@ interface PosterPhoto {
   role: PhotoRole;
   image: Extract<ImageValue, { file: File }>;
 }
-
-// 생성 요청의 진행 상태. 만드는 동안에는 생성 요청 ID로 상태를 다시 조회한다
-type GenerationState =
-  | { status: 'idle' }
-  | { status: 'requesting' }
-  | { status: 'running'; generationId: string }
-  | { status: 'failed'; message: string };
 
 interface FieldGroupProps {
   legend: string;
@@ -266,25 +247,25 @@ const PromptField = ({ disabled, onChange, value }: PromptFieldProps) => {
 };
 
 // 등록 2단계: 음식 사진과 매장 사진, 원하는 분위기를 보내면 서버가 포스터 이미지를 만들고 가게명, 할인, 시간 글자를 얹는다.
-// 만드는 데 1분 안팎 걸리고 화면을 떠나도 서버가 계속 만든다. 만든 뒤 가게명과 할인 문구를 고치면 미리보기에 바로 보이고
+// 만드는 데 1분 안팎 걸리고 화면을 떠나도 서버가 계속 만든다. 요청과 상태 조회는 등록 폼이 맡아(usePosterGeneration)
+// 다른 단계로 가도 이어지고, 끝난 포스터는 폼에 들어와 이 화면과 확인 단계에 보인다. 만든 뒤 가게명과 할인 문구를 고치면 미리보기에 바로 보이고
 // "다음"에서 저장한다. 다시 만들면 이미지만 바뀌고 고친 문구는 남는다
 export const PosterStep = () => {
-  const { campaignId, setPoster, values } = useCampaignForm();
+  const {
+    campaignId,
+    generatePoster,
+    generation,
+    requestError,
+    resumePosterTracking,
+    setPoster,
+    values,
+  } = useCampaignForm();
   const { coupon, poster } = values;
   const [store, setStore] = useState<Loadable<MyStore>>();
   // 값이 바뀌면 가게 정보를 다시 불러온다
   const [storeRequestId, setStoreRequestId] = useState(0);
   const [photos, setPhotos] = useState<PosterPhoto[]>([]);
   const [prompt, setPrompt] = useState('');
-  // 다른 단계에 다녀오거나 새로고침해도 만들고 있던 요청을 이어서 조회한다
-  const [generation, setGeneration] = useState<GenerationState>(() => {
-    const generationId = readPendingPosterGeneration(campaignId);
-
-    return generationId
-      ? { status: 'running', generationId }
-      : { status: 'idle' };
-  });
-
   useEffect(() => {
     let ignore = false;
 
@@ -299,100 +280,6 @@ export const PosterStep = () => {
       ignore = true;
     };
   }, [storeRequestId]);
-
-  // 다른 단계에 다녀오는 사이 앞 화면이 보낸 요청의 응답이 오면 이 화면이 이어서 조회한다.
-  // 이 화면이 보낸 요청이면 요청 함수가 바로 뒤에 같은 값으로 다시 바꾼다
-  useEffect(
-    () =>
-      subscribePendingPosterGeneration(campaignId, (generationId) =>
-        setGeneration((prev) =>
-          prev.status === 'idle' || prev.status === 'requesting'
-            ? { status: 'running', generationId }
-            : prev,
-        ),
-      ),
-    [campaignId],
-  );
-
-  const runningGenerationId =
-    generation.status === 'running' ? generation.generationId : null;
-
-  // 폼의 setPoster는 그릴 때마다 새로 만들어져, 조회 effect가 그때마다 다시 돌지 않게 effect 이벤트로 감싼다
-  const applyCreatedPoster = useEffectEvent((created: CampaignPoster) =>
-    // 아직 저장하지 않은 고친 문구가 있으면 남긴다. 저장한 문구는 서버가 새 포스터에 이어 준다
-    setPoster((prev) => ({ ...created, text: prev?.text ?? created.text })),
-  );
-
-  // 만드는 동안 상태를 다시 조회한다. 끝나면 저장된 포스터를 불러온다.
-  // 조회가 일시적으로 실패하면 다음 간격에 다시 조회하고, 그 요청이 없으면(POSTER-031) 기다리기를 그만둔다
-  useEffect(() => {
-    if (!runningGenerationId) {
-      return;
-    }
-
-    let ignore = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-
-    const finish = (next: GenerationState) => {
-      clearPendingPosterGeneration(campaignId);
-      setGeneration(next);
-    };
-
-    const poll = async () => {
-      const result = await getPosterGeneration(campaignId, runningGenerationId);
-
-      if (ignore) {
-        return;
-      }
-
-      if (!result.ok) {
-        if (result.code === 'POSTER-031') {
-          finish({ status: 'idle' });
-          return;
-        }
-
-        timer = setTimeout(poll, POSTER_GENERATION_POLL_INTERVAL_MS);
-        return;
-      }
-
-      if (!isPosterGenerationDone(result.data)) {
-        timer = setTimeout(poll, POSTER_GENERATION_POLL_INTERVAL_MS);
-        return;
-      }
-
-      if (result.data.status === 'FAILED') {
-        finish({
-          status: 'failed',
-          message: getPosterGenerationFailureMessage(result.data.errorCode),
-        });
-        return;
-      }
-
-      const saved = await getCampaignPoster(campaignId);
-
-      if (ignore) {
-        return;
-      }
-
-      if (!saved.ok || !saved.data) {
-        finish({
-          status: 'failed',
-          message: '포스터는 만들었지만 불러오지 못했어요. 새로고침해 주세요.',
-        });
-        return;
-      }
-
-      applyCreatedPoster(saved.data.poster);
-      finish({ status: 'idle' });
-    };
-
-    void poll();
-
-    return () => {
-      ignore = true;
-      clearTimeout(timer);
-    };
-  }, [campaignId, runningGenerationId]);
 
   if (store === undefined) {
     return (
@@ -418,8 +305,7 @@ export const PosterStep = () => {
     );
   }
 
-  const isGenerating =
-    generation.status === 'requesting' || generation.status === 'running';
+  const isGenerating = isPosterGenerating(generation);
   const foodPhotos = photos.filter(({ role }) => role === 'food');
   const venuePhotos = photos.filter(({ role }) => role === 'venue');
   const isUploading = photos.some(
@@ -483,32 +369,13 @@ export const PosterStep = () => {
   const removePhoto = (id: string) =>
     setPhotos((current) => current.filter((photo) => photo.id !== id));
 
-  const generate = async () => {
-    setGeneration({ status: 'requesting' });
-
-    const result = await requestPosterGeneration(campaignId, {
+  const generate = () =>
+    generatePoster({
       requestId: crypto.randomUUID(),
       foodImageKeys: foodKeys,
       venueImageKeys: venueKeys,
       prompt: prompt.trim() || null,
     });
-
-    if (!result.ok) {
-      setGeneration({
-        status: 'failed',
-        message:
-          result.message ??
-          '포스터를 만들지 못했어요. 잠시 후 다시 시도해 주세요.',
-      });
-      return;
-    }
-
-    savePendingPosterGeneration(campaignId, result.data.generationId);
-    setGeneration({
-      status: 'running',
-      generationId: result.data.generationId,
-    });
-  };
 
   return (
     <div className="flex flex-col gap-8 px-page">
@@ -570,6 +437,46 @@ export const PosterStep = () => {
           >
             포스터를 만들고 있어요. 1분 정도 걸려요. 다른 단계로 가도 계속
             만들어요.
+          </p>
+        )}
+        {generation.status === 'resultFailed' && (
+          <div
+            className="flex flex-col items-center gap-1 text-center text-caption-mobile break-keep text-status-danger-fg"
+            role="alert"
+          >
+            포스터는 만들었지만 불러오지 못했어요.
+            <button
+              className="flex h-11 items-center gap-1 rounded-full px-2 font-semibold text-text-primary hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-action-primary"
+              onClick={resumePosterTracking}
+              type="button"
+            >
+              <RotateCw aria-hidden="true" className="size-3.5" />
+              다시 불러오기
+            </button>
+          </div>
+        )}
+        {generation.status === 'statusUnknown' && (
+          <div
+            className="flex flex-col items-center gap-1 text-center text-caption-mobile break-keep text-status-danger-fg"
+            role="alert"
+          >
+            포스터를 만드는 상태를 확인하지 못했어요.
+            <button
+              className="flex h-11 items-center gap-1 rounded-full px-2 font-semibold text-text-primary hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-action-primary"
+              onClick={resumePosterTracking}
+              type="button"
+            >
+              <RotateCw aria-hidden="true" className="size-3.5" />
+              다시 확인하기
+            </button>
+          </div>
+        )}
+        {requestError && (
+          <p
+            className="text-center text-caption-mobile break-keep text-status-danger-fg"
+            role="alert"
+          >
+            {requestError}
           </p>
         )}
         {generation.status === 'failed' && (

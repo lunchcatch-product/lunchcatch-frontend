@@ -93,6 +93,12 @@ export interface CampaignPoster {
 export const isPosterComplete = (poster: CampaignPoster | null) =>
   poster !== null;
 
+// 같은 포스터인지. 다시 만들어도 ID가 같을 수 있어 HTML과 서버에 저장된 슬롯까지 견준다
+export const isSamePoster = (a: CampaignPoster, b: CampaignPoster) =>
+  a.posterId === b.posterId &&
+  a.html === b.html &&
+  JSON.stringify(a.slots) === JSON.stringify(b.slots);
+
 // 포스터의 글 슬롯 이름과 화면 값 이름이 달라 여기서 맞춘다
 const textSlots = {
   eventName: 'eventName',
@@ -201,6 +207,31 @@ export const toPosterTextValues = ({
   discountSuffix: discount.suffix,
   discountFontSizePx: discount.fontSizePx,
 });
+
+// 이전 포스터(from)에서 점주가 슬롯과 견줘 실제로 고친 필드만 다음 포스터(to)의 문구 위에 옮긴다.
+// 고치지 않은 필드는 to의 값을 써서, 그사이 서버에 저장된 문구를 옛 값으로 되돌리지 않는다
+export const carryEditedPosterText = (
+  from: CampaignPoster,
+  to: CampaignPoster,
+): PosterTextValues => {
+  const toText = to.text ?? toPosterTextValues(to.slots);
+
+  if (!from.text) {
+    return toText;
+  }
+
+  const fromText = from.text;
+  const fromBase = toPosterTextValues(from.slots);
+  const pick = <K extends keyof PosterTextValues>(key: K) =>
+    fromText[key] !== fromBase[key] ? fromText[key] : toText[key];
+
+  return {
+    eventName: pick('eventName'),
+    eventNameFontSizePx: pick('eventNameFontSizePx'),
+    discountSuffix: pick('discountSuffix'),
+    discountFontSizePx: pick('discountFontSizePx'),
+  };
+};
 
 // 포스터 문구 수정 요청 본문. 바꾸지 않은 필드는 보내지 않는다
 export interface PosterTextPatch {

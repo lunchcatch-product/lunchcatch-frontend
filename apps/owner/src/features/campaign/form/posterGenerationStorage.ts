@@ -1,5 +1,5 @@
 // 만들고 있는 포스터 생성 요청의 ID를 캠페인마다 sessionStorage에 둔다.
-// 생성은 1분 안팎 걸리고 화면을 떠나도 서버가 계속 만든다. 다른 단계로 가거나 새로고침한 뒤 포스터 단계로 돌아오면
+// 생성은 1분 안팎 걸리고 화면을 떠나도 서버가 계속 만든다. 새로고침하거나 등록 화면에 다시 들어오면
 // 이 ID로 상태 조회를 이어 간다. 상태 관리 라이브러리를 쓰지 않는 규칙에 따라 sessionStorage에 둔다
 
 const keyOf = (campaignId: string) => `owner:poster-generation:${campaignId}`;
@@ -21,7 +21,8 @@ export const savePendingPosterGeneration = (
     // 저장하지 못하면 돌아왔을 때 이어서 조회하지 못하고, 끝난 뒤 저장된 포스터만 보인다
   }
 
-  // 요청 응답이 오기 전에 다른 단계에 다녀오면 요청을 보낸 화면은 이미 사라졌다. 지금 보이는 화면이 이어서 조회하게 알린다
+  // 요청 응답이 오기 전에 폼을 나갔다가 같은 캠페인의 폼을 다시 열었으면 요청을 보낸 폼은 이미 사라졌다.
+  // 지금 떠 있는 폼이 이어서 조회하게 알린다
   window.dispatchEvent(
     new CustomEvent<SavedDetail>(SAVED_EVENT, {
       detail: { campaignId, generationId },

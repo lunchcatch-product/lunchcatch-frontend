@@ -14,6 +14,7 @@ import {
 import {
   type CampaignPoster,
   getCampaignPoster,
+  isSamePoster,
   toPosterTextValues,
 } from '@owner/api/poster';
 import type { ApiResult } from '@owner/api/types';
@@ -29,6 +30,7 @@ import {
   NEW_CAMPAIGN_ID,
 } from './campaignSteps';
 import { useCampaignForm } from './useCampaignForm';
+import { isPosterGenerating } from './usePosterGeneration';
 import {
   getBalanceBlockReason,
   getRequiredPoints,
@@ -37,6 +39,9 @@ import {
 } from './useReviewBalance';
 
 const SAVE_FAILED_MESSAGE = '잠시 후 다시 시도해 주세요.';
+
+// 만드는 중에 이전 포스터로 활성화하면 서버가 만들던 생성을 끝내(CAMPAIGN-006) 새 포스터를 잃는다
+const POSTER_GENERATING_MESSAGE = '포스터를 만드는 중이에요';
 
 // 확인 단계에서 수정하다 돌아오면 저장하지 않은 문구만 되돌린다. 그사이 생성이 끝나 서버의 포스터가 바뀌었으면
 // 서버가 이미 저장한 그 포스터를 두고, 문구는 서버에 저장된 값으로 되돌린다
@@ -63,6 +68,7 @@ export const CampaignFormLayout = () => {
   const { key: locationKey, pathname, state } = useLocation();
   const {
     campaignId,
+    generation,
     platformSettings,
     reload,
     setPoster,
@@ -135,7 +141,13 @@ export const CampaignFormLayout = () => {
     isReview && canProceed && requiredPoints !== null
       ? getBalanceBlockReason(balance, requiredPoints)
       : null;
-  const canGoNext = canProceed && balanceBlockReason === null;
+  // 확인 단계에서 포스터를 만드는 중이면 끝나거나 실패할 때까지 활성화를 막는다
+  const generationBlockReason =
+    isReview && isPosterGenerating(generation)
+      ? POSTER_GENERATING_MESSAGE
+      : null;
+  const canGoNext =
+    canProceed && balanceBlockReason === null && generationBlockReason === null;
 
   const clearMessages = () => setActionError(undefined);
 
@@ -240,18 +252,24 @@ export const CampaignFormLayout = () => {
 
     // 남은 단계는 2단계 포스터다. 저장한 슬롯을 다음 저장의 기준으로 쓰게 폼에 넣는다.
     // 응답을 기다리는 동안 문구를 더 고쳤으면 그 문구는 남긴다
-    const sentText = values.poster?.text;
-    const result = await savePosterStep(campaignId, values.poster);
+    const sentPoster = values.poster;
+    const result = await savePosterStep(campaignId, sentPoster);
 
     if (!result.ok) {
       return result;
     }
 
-    setPoster((prev) =>
-      prev && prev.text !== sentText
+    // 응답을 기다리는 동안 생성이 끝나 새 포스터가 폼에 들어왔으면 그 포스터를 응답으로 덮지 않는다.
+    // 서버에 저장되지 않은 문구는 폼에 남아 있어 다음 저장이 다시 보낸다
+    setPoster((prev) => {
+      if (prev && sentPoster && !isSamePoster(prev, sentPoster)) {
+        return prev;
+      }
+
+      return prev && prev.text !== sentPoster?.text
         ? { ...result.data, text: prev.text }
-        : result.data,
-    );
+        : result.data;
+    });
 
     return { ok: true, data: campaignId };
   };
@@ -397,6 +415,7 @@ export const CampaignFormLayout = () => {
       </main>
       <StepActionBar
         hint={
+          generationBlockReason ??
           balanceBlockReason ??
           currentStep.progressHint?.(values, platformSettings)
         }
