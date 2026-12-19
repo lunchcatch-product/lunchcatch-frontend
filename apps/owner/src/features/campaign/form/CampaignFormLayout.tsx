@@ -31,7 +31,10 @@ import {
   NEW_CAMPAIGN_ID,
 } from './campaignSteps';
 import { useCampaignForm } from './useCampaignForm';
-import { isPosterGenerating } from './usePosterGeneration';
+import {
+  isPosterGenerating,
+  type PosterGenerationState,
+} from './usePosterGeneration';
 import {
   getBalanceBlockReason,
   getRequiredPoints,
@@ -71,6 +74,56 @@ interface ActionError {
   onClose?: () => void;
 }
 
+// 포스터 단계 밖에서 생성 상태가 바뀌었을 때 알릴 것을 정한다. 알릴 것이 없으면 undefined.
+// 끝났다는 알림은 폼에 새 포스터가 들어왔을 때만 낸다. 상태 조회가 POSTER-031로 끝나 추적만 멈춘 경우는 만든 것이 없다
+const getPosterNotice = (
+  previous: { posterHtml: string | undefined; status: string },
+  generation: PosterGenerationState,
+  requestError: string | undefined,
+  poster: CampaignPoster | null,
+): PosterNotice | undefined => {
+  if (generation.status === 'failed') {
+    return previous.status === 'running'
+      ? { kind: 'failed', message: generation.message }
+      : undefined;
+  }
+
+  // 요청이 접수되기 전에 거절됐다. 거절 사유는 추적 상태와 따로 남는다
+  if (previous.status === 'requesting' && requestError) {
+    return { kind: 'failed', message: requestError };
+  }
+
+  if (generation.status === 'resultFailed') {
+    return {
+      kind: 'failed',
+      message:
+        '만든 포스터를 불러오지 못했어요. 포스터 단계에서 다시 불러와 주세요.',
+    };
+  }
+
+  if (generation.status === 'statusUnknown') {
+    return {
+      kind: 'failed',
+      message:
+        '포스터를 다 만들었는지 확인하지 못했어요. 포스터 단계에서 다시 확인해 주세요.',
+    };
+  }
+
+  if (
+    previous.status === 'running' &&
+    generation.status === 'idle' &&
+    isPosterComplete(poster) &&
+    poster?.html !== previous.posterHtml
+  ) {
+    return {
+      kind: 'done',
+      message: '포스터 단계에서 결과를 확인하고 문구를 고칠 수 있어요.',
+    };
+  }
+
+  return undefined;
+};
+
 // 현재 URL로 단계를 찾아 헤더, 단계 표시, 단계 화면, 하단 이전·다음 버튼을 조합한다.
 // 다음으로 넘어갈 때마다 그 단계 값을 DRAFT에 저장해, 중간에 나가도 저장한 단계까지는 남는다.
 // 마지막 확인 단계에서는 활성화를 요청하고 완료 화면으로 간다
@@ -82,6 +135,7 @@ export const CampaignFormLayout = () => {
     generation,
     platformSettings,
     reload,
+    requestError,
     setPoster,
     updateStepValues,
     values,
@@ -89,10 +143,11 @@ export const CampaignFormLayout = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [actionError, setActionError] = useState<ActionError>();
   const [posterNotice, setPosterNotice] = useState<PosterNotice>();
-  // 직전 렌더의 생성 상태. 만들던 중에서 끝나는 때를 알아본다
-  const [previousGenerationStatus, setPreviousGenerationStatus] = useState(
-    generation.status,
-  );
+  // 직전에 생성 상태가 바뀐 때의 상태와 폼 포스터 HTML. 상태가 바뀐 렌더에서 알림을 정하는 데 쓴다
+  const [previousGeneration, setPreviousGeneration] = useState({
+    posterHtml: values.poster?.html,
+    status: generation.status,
+  });
   // 확인 단계에서 수정하러 들어갈 때의 값. 저장하지 않고 확인 단계로 돌아오면 이 값으로 되돌린다
   const valuesBeforeEditRef = useRef<CampaignValues | null>(null);
   // 쿠폰 저장 뒤 포스터 재조회의 순번이다. 더 새 조회가 시작됐으면 먼저 시작한 조회의 결과는 버린다
@@ -132,26 +187,26 @@ export const CampaignFormLayout = () => {
     }
   }, [isEditingFromReview, isReview, setPoster, updateStepValues, values]);
 
-  // 다른 단계에 있는 동안 포스터 생성이 끝나거나 실패하면 알린다. 포스터 단계에 있으면 그 화면이 이미 보여준다.
-  // 생성 상태가 만드는 중에서 바뀐 렌더에서 한 번만 알림을 정한다
-  if (previousGenerationStatus !== generation.status) {
-    setPreviousGenerationStatus(generation.status);
+  // 다른 단계에 있는 동안 포스터 생성이 끝나거나 막히면 알린다. 포스터 단계에 있으면 그 화면이 이미 보여준다.
+  // 생성 상태가 바뀐 렌더에서 한 번만 알림을 정한다
+  if (previousGeneration.status !== generation.status) {
+    setPreviousGeneration({
+      posterHtml: values.poster?.html,
+      status: generation.status,
+    });
 
-    if (
-      previousGenerationStatus === 'running' &&
-      currentStep?.id !== 'poster'
-    ) {
-      if (generation.status === 'failed') {
-        setPosterNotice({ kind: 'failed', message: generation.message });
-      } else if (
-        generation.status === 'idle' &&
-        isPosterComplete(values.poster)
-      ) {
-        setPosterNotice({
-          kind: 'done',
-          message: '포스터 단계에서 결과를 확인하고 문구를 고칠 수 있어요.',
-        });
-      }
+    const notice =
+      currentStep?.id === 'poster'
+        ? undefined
+        : getPosterNotice(
+            previousGeneration,
+            generation,
+            requestError,
+            values.poster,
+          );
+
+    if (notice) {
+      setPosterNotice(notice);
     }
   }
 
@@ -202,10 +257,27 @@ export const CampaignFormLayout = () => {
 
   const clearMessages = () => setActionError(undefined);
 
+  // 확인 단계에서 수정하던 중 저장하지 않고 다른 길로 단계를 옮기면, 저장하지 않은 수정을 버리고 편집 전 값으로 되돌린다.
+  // 되돌리지 않으면 편집 전 값이 남아, 그 뒤 저장한 값이 확인 단계에서 옛 값으로 보인다
+  const discardReviewEdit = () => {
+    const valuesBeforeEdit = valuesBeforeEditRef.current;
+
+    if (!valuesBeforeEdit) {
+      return;
+    }
+
+    valuesBeforeEditRef.current = null;
+    updateStepValues('coupon', valuesBeforeEdit.coupon);
+    updateStepValues('target', valuesBeforeEdit.target);
+    updateStepValues('budget', valuesBeforeEdit.budget);
+    setPoster(restorePosterBeforeEdit(valuesBeforeEdit.poster, values.poster));
+  };
+
   // 알림을 닫고 포스터 단계로 돌아간다. 확인 단계에서 왔어도 포스터를 본 뒤 순서대로 다시 밟는다
   const goToPosterStep = () => {
     const posterStep = campaignSteps.find(({ id }) => id === 'poster');
 
+    discardReviewEdit();
     setPosterNotice(undefined);
 
     if (posterStep) {
@@ -403,6 +475,7 @@ export const CampaignFormLayout = () => {
     }
 
     if (!isValueStep(currentStep.id) || isFirstPosterGenerating) {
+      discardReviewEdit();
       navigate(getCampaignEditPath(campaignId, nextStep));
       return;
     }
