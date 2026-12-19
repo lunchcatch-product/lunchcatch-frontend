@@ -13,15 +13,29 @@ import { isPosterComplete, isPosterTextValid } from '@owner/api/poster';
 // 등록 단계. 확인(review) 단계는 저장할 입력값이 없어 CampaignValues에 없다
 export type CampaignStepId = CampaignStepKey | 'review';
 
+// 값만으로는 알 수 없는, 폼 바깥에서 진행 중인 일
+export interface CampaignStepProgress {
+  // 포스터를 만들고 있다. 포스터 단계는 끝나기를 기다리지 않고 넘어갈 수 있고, 확인 단계는 끝나야 활성화할 수 있다
+  isPosterGenerating: boolean;
+}
+
 export interface CampaignStep {
   id: CampaignStepId;
   // /campaigns/:id/edit 아래의 경로
   path: string;
   title: string;
   // 다음 단계로 넘어갈 수 있는지. 없으면 항상 넘어갈 수 있다
-  canProceed?: (values: CampaignValues, settings: PlatformSettings) => boolean;
+  canProceed?: (
+    values: CampaignValues,
+    settings: PlatformSettings,
+    progress: CampaignStepProgress,
+  ) => boolean;
   // 하단 버튼 위에 보여줄 진행 상황 안내
-  progressHint?: (values: CampaignValues, settings: PlatformSettings) => string;
+  progressHint?: (
+    values: CampaignValues,
+    settings: PlatformSettings,
+    progress: CampaignStepProgress,
+  ) => string;
 }
 
 const getProgressHint = (checks: boolean[]) => {
@@ -57,14 +71,17 @@ export const campaignSteps: CampaignStep[] = [
     id: 'poster',
     path: 'poster',
     title: '포스터',
-    canProceed: ({ poster }) =>
-      isPosterComplete(poster) && isPosterTextValid(poster?.text ?? null),
-    progressHint: ({ poster }) =>
-      poster === null
-        ? '사진을 올리고 포스터를 만들어 주세요'
-        : isPosterTextValid(poster.text)
-          ? '포스터를 모두 채웠어요'
-          : '가게명을 입력해 주세요',
+    canProceed: ({ poster }, _settings, { isPosterGenerating }) =>
+      isPosterGenerating ||
+      (isPosterComplete(poster) && isPosterTextValid(poster?.text ?? null)),
+    progressHint: ({ poster }, _settings, { isPosterGenerating }) =>
+      isPosterGenerating
+        ? '포스터를 만들고 있어요. 다른 단계를 먼저 채워도 돼요'
+        : poster === null
+          ? '사진을 올리고 포스터를 만들어 주세요'
+          : isPosterTextValid(poster.text)
+            ? '포스터를 모두 채웠어요'
+            : '가게명을 입력해 주세요',
   },
   { id: 'target', path: 'target', title: '노출 대상' },
   {
@@ -80,11 +97,14 @@ export const campaignSteps: CampaignStep[] = [
     id: 'review',
     path: 'review',
     title: '확인',
-    canProceed: (values, settings) => isCampaignReady(values, settings),
-    progressHint: (values, settings) =>
-      isCampaignReady(values, settings)
-        ? '모든 단계를 채웠어요'
-        : '채우지 않은 단계를 먼저 완성해 주세요',
+    canProceed: (values, settings, { isPosterGenerating }) =>
+      !isPosterGenerating && isCampaignReady(values, settings),
+    progressHint: (values, settings, { isPosterGenerating }) =>
+      isPosterGenerating
+        ? '포스터를 다 만들면 활성화를 요청할 수 있어요'
+        : isCampaignReady(values, settings)
+          ? '모든 단계를 채웠어요'
+          : '채우지 않은 단계를 먼저 완성해 주세요',
   },
 ];
 

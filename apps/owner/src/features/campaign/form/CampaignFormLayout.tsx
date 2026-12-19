@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router';
-import { Toast } from '@repo/ui';
+import { Button, Toast } from '@repo/ui';
 
 import {
   type CampaignStepKey,
@@ -14,6 +14,7 @@ import {
 import {
   type CampaignPoster,
   getCampaignPoster,
+  isPosterComplete,
   toPosterTextValues,
 } from '@owner/api/poster';
 import type { ApiResult } from '@owner/api/types';
@@ -62,8 +63,11 @@ export const CampaignFormLayout = () => {
   const navigate = useNavigate();
   const { key: locationKey, pathname, state } = useLocation();
   const {
+    acknowledgePosterNotice,
     campaignId,
     platformSettings,
+    posterGeneration,
+    posterNotice,
     reload,
     setPoster,
     updateStepValues,
@@ -127,7 +131,11 @@ export const CampaignFormLayout = () => {
   const previousStep =
     currentIndex > 0 ? campaignSteps.at(currentIndex - 1) : undefined;
   const nextStep = campaignSteps.at(currentIndex + 1);
-  const canProceed = currentStep.canProceed?.(values, platformSettings) ?? true;
+  const stepProgress = {
+    isPosterGenerating: posterGeneration.status === 'running',
+  };
+  const canProceed =
+    currentStep.canProceed?.(values, platformSettings, stepProgress) ?? true;
   const requiredPoints = getRequiredPoints(values.budget, platformSettings);
   // 서버는 활성화 요청에서 잔액을 검사하지 않아, 확인 단계에서 앞 단계를 다 채웠으면 잔액을 보고 화면에서 막는다.
   // 1~4단계의 저장과 다음은 잔액과 상관없이 둔다
@@ -310,6 +318,17 @@ export const CampaignFormLayout = () => {
     navigate(`/campaigns/${campaignId}/complete`, { replace: true });
   };
 
+  // 알림을 읽은 것으로 하고 포스터 단계로 돌아간다. 확인 단계에서 왔어도 포스터를 고친 뒤 순서대로 다시 밟는다
+  const goToPosterStep = () => {
+    const posterStep = campaignSteps.find(({ id }) => id === 'poster');
+
+    acknowledgePosterNotice();
+
+    if (posterStep) {
+      navigate(getCampaignEditPath(campaignId, posterStep));
+    }
+  };
+
   const handleNext = async () => {
     if (!canGoNext || isSaving) {
       return;
@@ -323,6 +342,12 @@ export const CampaignFormLayout = () => {
     }
 
     if (!isValueStep(currentStep.id)) {
+      navigate(getCampaignEditPath(campaignId, nextStep));
+      return;
+    }
+
+    // 포스터를 만드는 중이라 저장할 포스터가 아직 없다. 다 만들면 그 단계가 알려 주니 저장하지 않고 넘어간다
+    if (currentStep.id === 'poster' && !isPosterComplete(values.poster)) {
       navigate(getCampaignEditPath(campaignId, nextStep));
       return;
     }
@@ -374,6 +399,25 @@ export const CampaignFormLayout = () => {
           total={campaignSteps.length}
           variant="attached"
         />
+        {/* 포스터 단계 밖에서 생성이 끝났으면 어느 단계에서든 보이게 위에 붙여 알리고, 버튼으로 포스터 단계에 돌아간다 */}
+        {posterNotice?.awayFromPoster && currentStep.id !== 'poster' && (
+          <div className="flex flex-col gap-2 bg-bg-surface px-page py-2">
+            <Toast
+              description={posterNotice.message}
+              onClose={acknowledgePosterNotice}
+              style={{ maxWidth: 'none' }}
+              title={
+                posterNotice.kind === 'done'
+                  ? '포스터를 다 만들었어요'
+                  : '포스터를 만들지 못했어요'
+              }
+              variant={posterNotice.kind === 'done' ? 'success' : 'danger'}
+            />
+            <Button onClick={goToPosterStep} variant="secondary">
+              포스터 단계로 돌아가기
+            </Button>
+          </div>
+        )}
       </div>
       {/* flex-1로 남은 높이를 채워, 내용이 짧아도 하단 버튼이 화면 아래에 붙게 한다 */}
       <main className="flex flex-1 flex-col gap-4 pt-5 pb-6">
@@ -398,7 +442,7 @@ export const CampaignFormLayout = () => {
       <StepActionBar
         hint={
           balanceBlockReason ??
-          currentStep.progressHint?.(values, platformSettings)
+          currentStep.progressHint?.(values, platformSettings, stepProgress)
         }
         isNextDisabled={!canGoNext}
         isNextLoading={isSaving}

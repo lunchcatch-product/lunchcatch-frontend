@@ -13,7 +13,7 @@ import {
   getPlatformSettings,
   type PlatformSettings,
 } from '@owner/api/platform';
-import { getCampaignPoster } from '@owner/api/poster';
+import { type CampaignPoster, getCampaignPoster } from '@owner/api/poster';
 import type { ApiResult } from '@owner/api/types';
 import { SkeletonBlock } from '@owner/ui/SkeletonBlock/SkeletonBlock';
 import { TopBar } from '@owner/ui/TopBar/TopBar';
@@ -22,8 +22,10 @@ import { takeCampaignDraft } from './campaignDraftStorage';
 import {
   CampaignFormContext,
   type CampaignFormContextValue,
+  type PosterPhoto,
 } from './campaignFormContext';
 import { NEW_CAMPAIGN_ID } from './campaignSteps';
+import { usePosterGenerationWatcher } from './usePosterGenerationWatcher';
 
 const LIST_PATH = '/campaigns';
 
@@ -85,6 +87,9 @@ export const CampaignFormProvider = ({
   const [values, setValues] = useState<CampaignValues | null>(null);
   // 값이 바뀌면 다시 불러온다
   const [requestId, setRequestId] = useState(0);
+  // 포스터 단계에서 고른 사진과 분위기. 포스터 화면은 단계를 옮기면 사라지므로 폼이 들고 있다
+  const [posterPhotos, setPosterPhotos] = useState<PosterPhoto[]>([]);
+  const [posterPrompt, setPosterPrompt] = useState('');
 
   useEffect(() => {
     let ignore = false;
@@ -132,6 +137,25 @@ export const CampaignFormProvider = ({
 
   const reload = () => setRequestId((value) => value + 1);
 
+  // 만든 포스터를 폼에 넣는다. 아직 저장하지 않은 고친 문구가 있으면 남긴다. 저장한 문구는 서버가 새 포스터에 이어 준다
+  const applyCreatedPoster = (created: CampaignPoster) =>
+    setValues((prev) =>
+      prev
+        ? {
+            ...prev,
+            poster: { ...created, text: prev.poster?.text ?? created.text },
+          }
+        : prev,
+    );
+
+  // 포스터를 만드는 조회는 단계를 옮겨도 이어져야 해서 포스터 단계가 아니라 폼이 맡는다
+  const { acknowledgeNotice, dismissNotice, notice, progress } =
+    usePosterGenerationWatcher(
+      campaignId,
+      loadState.status === 'loaded' && values !== null,
+      applyCreatedPoster,
+    );
+
   if (loadState.status === 'loaded' && values) {
     // 작성 중인 캠페인만 수정할 수 있으므로 다른 상태면 상세 화면으로 보낸다
     if (loadState.campaignStatus !== 'DRAFT') {
@@ -162,10 +186,18 @@ export const CampaignFormProvider = ({
     return (
       <CampaignFormContext
         value={{
+          acknowledgePosterNotice: acknowledgeNotice,
           campaignId,
+          dismissPosterNotice: dismissNotice,
           platformSettings: loadState.platformSettings,
+          posterGeneration: progress,
+          posterNotice: notice,
+          posterPhotos,
+          posterPrompt,
           reload,
           setPoster,
+          setPosterPhotos,
+          setPosterPrompt,
           updateStepValues,
           values,
         }}

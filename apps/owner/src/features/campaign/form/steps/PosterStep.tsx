@@ -2,7 +2,6 @@ import {
   type ChangeEvent,
   type ReactNode,
   useEffect,
-  useEffectEvent,
   useId,
   useState,
 } from 'react';
@@ -10,20 +9,11 @@ import { Button } from '@repo/ui';
 import { Info, Plus, RotateCw, TriangleAlert, X } from 'lucide-react';
 
 import type { CouponStepValues } from '@owner/api/campaign';
-import {
-  type ImageValue,
-  isImageOfFile,
-  uploadImage,
-} from '@owner/api/imageUpload';
+import { isImageOfFile, uploadImage } from '@owner/api/imageUpload';
 import {
   type CampaignPoster,
   countPosterTextLength,
-  getCampaignPoster,
-  getPosterGeneration,
-  getPosterGenerationFailureMessage,
-  isPosterGenerationDone,
   joinDiscountText,
-  POSTER_GENERATION_POLL_INTERVAL_MS,
   POSTER_PHOTO_RULES,
   POSTER_PROMPT_MAX_LENGTH,
   POSTER_TEXT_RULES,
@@ -41,12 +31,8 @@ import { SkeletonBlock } from '@owner/ui/SkeletonBlock/SkeletonBlock';
 import { StatusMessage } from '@owner/ui/StatusMessage/StatusMessage';
 
 import { PosterPreview } from '../../PosterPreview';
-import {
-  clearPendingPosterGeneration,
-  readPendingPosterGeneration,
-  savePendingPosterGeneration,
-  subscribePendingPosterGeneration,
-} from '../posterGenerationStorage';
+import type { PosterPhoto, PosterPhotoRole } from '../campaignFormContext';
+import { savePendingPosterGeneration } from '../posterGenerationStorage';
 import { PosterTextFields } from '../PosterTextFields';
 import { useCampaignForm } from '../useCampaignForm';
 
@@ -78,20 +64,12 @@ const toPosterPeriod = ({
 // 불러오는 중이면 undefined, 실패하면 null
 type Loadable<T> = T | null | undefined;
 
-type PhotoRole = 'food' | 'venue';
+type PhotoRole = PosterPhotoRole;
 
-// 포스터 생성에 쓸 사진 한 장. 고르자마자 올리고, 다 올리면 업로드 키를 생성 요청에 보낸다
-interface PosterPhoto {
-  id: string;
-  role: PhotoRole;
-  image: Extract<ImageValue, { file: File }>;
-}
-
-// 생성 요청의 진행 상태. 만드는 동안에는 생성 요청 ID로 상태를 다시 조회한다
-type GenerationState =
+// 생성 요청을 서버에 보내는 동안의 상태. 접수된 뒤 만드는 동안의 조회는 폼이 맡는다(usePosterGenerationWatcher)
+type RequestState =
   | { status: 'idle' }
   | { status: 'requesting' }
-  | { status: 'running'; generationId: string }
   | { status: 'failed'; message: string };
 
 interface FieldGroupProps {
@@ -269,21 +247,23 @@ const PromptField = ({ disabled, onChange, value }: PromptFieldProps) => {
 // 만드는 데 1분 안팎 걸리고 화면을 떠나도 서버가 계속 만든다. 만든 뒤 가게명과 할인 문구를 고치면 미리보기에 바로 보이고
 // "다음"에서 저장한다. 다시 만들면 이미지만 바뀌고 고친 문구는 남는다
 export const PosterStep = () => {
-  const { campaignId, setPoster, values } = useCampaignForm();
+  const {
+    campaignId,
+    dismissPosterNotice,
+    posterGeneration,
+    posterNotice,
+    posterPhotos: photos,
+    posterPrompt: prompt,
+    setPoster,
+    setPosterPhotos: setPhotos,
+    setPosterPrompt: setPrompt,
+    values,
+  } = useCampaignForm();
   const { coupon, poster } = values;
   const [store, setStore] = useState<Loadable<MyStore>>();
   // 값이 바뀌면 가게 정보를 다시 불러온다
   const [storeRequestId, setStoreRequestId] = useState(0);
-  const [photos, setPhotos] = useState<PosterPhoto[]>([]);
-  const [prompt, setPrompt] = useState('');
-  // 다른 단계에 다녀오거나 새로고침해도 만들고 있던 요청을 이어서 조회한다
-  const [generation, setGeneration] = useState<GenerationState>(() => {
-    const generationId = readPendingPosterGeneration(campaignId);
-
-    return generationId
-      ? { status: 'running', generationId }
-      : { status: 'idle' };
-  });
+  const [request, setRequest] = useState<RequestState>({ status: 'idle' });
 
   useEffect(() => {
     let ignore = false;
@@ -299,100 +279,6 @@ export const PosterStep = () => {
       ignore = true;
     };
   }, [storeRequestId]);
-
-  // 다른 단계에 다녀오는 사이 앞 화면이 보낸 요청의 응답이 오면 이 화면이 이어서 조회한다.
-  // 이 화면이 보낸 요청이면 요청 함수가 바로 뒤에 같은 값으로 다시 바꾼다
-  useEffect(
-    () =>
-      subscribePendingPosterGeneration(campaignId, (generationId) =>
-        setGeneration((prev) =>
-          prev.status === 'idle' || prev.status === 'requesting'
-            ? { status: 'running', generationId }
-            : prev,
-        ),
-      ),
-    [campaignId],
-  );
-
-  const runningGenerationId =
-    generation.status === 'running' ? generation.generationId : null;
-
-  // 폼의 setPoster는 그릴 때마다 새로 만들어져, 조회 effect가 그때마다 다시 돌지 않게 effect 이벤트로 감싼다
-  const applyCreatedPoster = useEffectEvent((created: CampaignPoster) =>
-    // 아직 저장하지 않은 고친 문구가 있으면 남긴다. 저장한 문구는 서버가 새 포스터에 이어 준다
-    setPoster((prev) => ({ ...created, text: prev?.text ?? created.text })),
-  );
-
-  // 만드는 동안 상태를 다시 조회한다. 끝나면 저장된 포스터를 불러온다.
-  // 조회가 일시적으로 실패하면 다음 간격에 다시 조회하고, 그 요청이 없으면(POSTER-031) 기다리기를 그만둔다
-  useEffect(() => {
-    if (!runningGenerationId) {
-      return;
-    }
-
-    let ignore = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-
-    const finish = (next: GenerationState) => {
-      clearPendingPosterGeneration(campaignId);
-      setGeneration(next);
-    };
-
-    const poll = async () => {
-      const result = await getPosterGeneration(campaignId, runningGenerationId);
-
-      if (ignore) {
-        return;
-      }
-
-      if (!result.ok) {
-        if (result.code === 'POSTER-031') {
-          finish({ status: 'idle' });
-          return;
-        }
-
-        timer = setTimeout(poll, POSTER_GENERATION_POLL_INTERVAL_MS);
-        return;
-      }
-
-      if (!isPosterGenerationDone(result.data)) {
-        timer = setTimeout(poll, POSTER_GENERATION_POLL_INTERVAL_MS);
-        return;
-      }
-
-      if (result.data.status === 'FAILED') {
-        finish({
-          status: 'failed',
-          message: getPosterGenerationFailureMessage(result.data.errorCode),
-        });
-        return;
-      }
-
-      const saved = await getCampaignPoster(campaignId);
-
-      if (ignore) {
-        return;
-      }
-
-      if (!saved.ok || !saved.data) {
-        finish({
-          status: 'failed',
-          message: '포스터는 만들었지만 불러오지 못했어요. 새로고침해 주세요.',
-        });
-        return;
-      }
-
-      applyCreatedPoster(saved.data.poster);
-      finish({ status: 'idle' });
-    };
-
-    void poll();
-
-    return () => {
-      ignore = true;
-      clearTimeout(timer);
-    };
-  }, [campaignId, runningGenerationId]);
 
   if (store === undefined) {
     return (
@@ -419,7 +305,14 @@ export const PosterStep = () => {
   }
 
   const isGenerating =
-    generation.status === 'requesting' || generation.status === 'running';
+    request.status === 'requesting' || posterGeneration.status === 'running';
+  // 요청을 보내지 못한 사유, 또는 접수된 뒤 만들지 못한 사유
+  const failureMessage =
+    request.status === 'failed'
+      ? request.message
+      : posterNotice?.kind === 'failed'
+        ? posterNotice.message
+        : null;
   const foodPhotos = photos.filter(({ role }) => role === 'food');
   const venuePhotos = photos.filter(({ role }) => role === 'venue');
   const isUploading = photos.some(
@@ -484,7 +377,8 @@ export const PosterStep = () => {
     setPhotos((current) => current.filter((photo) => photo.id !== id));
 
   const generate = async () => {
-    setGeneration({ status: 'requesting' });
+    dismissPosterNotice();
+    setRequest({ status: 'requesting' });
 
     const result = await requestPosterGeneration(campaignId, {
       requestId: crypto.randomUUID(),
@@ -494,7 +388,7 @@ export const PosterStep = () => {
     });
 
     if (!result.ok) {
-      setGeneration({
+      setRequest({
         status: 'failed',
         message:
           result.message ??
@@ -503,11 +397,9 @@ export const PosterStep = () => {
       return;
     }
 
+    // 폼이 이 ID로 이어서 조회한다
     savePendingPosterGeneration(campaignId, result.data.generationId);
-    setGeneration({
-      status: 'running',
-      generationId: result.data.generationId,
-    });
+    setRequest({ status: 'idle' });
   };
 
   return (
@@ -572,12 +464,12 @@ export const PosterStep = () => {
             만들어요.
           </p>
         )}
-        {generation.status === 'failed' && (
+        {failureMessage && !isGenerating && (
           <p
             className="text-center text-caption-mobile break-keep text-status-danger-fg"
             role="alert"
           >
-            {generation.message}
+            {failureMessage}
           </p>
         )}
         {poster && !isGenerating && photos.length === 0 && (
