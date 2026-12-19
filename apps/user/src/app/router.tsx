@@ -10,6 +10,7 @@ import CouponHistoryPage from '@user/pages/CouponHistoryPage';
 import CouponPage from '@user/pages/CouponPage';
 import ExplorePage from '@user/pages/ExplorePage';
 import KakaoCallbackPage from '@user/pages/KakaoCallbackPage';
+import LocalLoginPage from '@user/pages/LocalLoginPage';
 import LocationSettingsPage from '@user/pages/LocationSettingsPage';
 import LoginPage from '@user/pages/LoginPage';
 import MyPage from '@user/pages/MyPage';
@@ -25,6 +26,10 @@ import WishlistPage from '@user/pages/WishlistPage';
 import WithdrawPage from '@user/pages/WithdrawPage';
 
 export const router = createBrowserRouter([
+  // 개발 서버에서만 연다. 배포 빌드에는 이 경로와 화면이 들어가지 않는다
+  ...(import.meta.env.DEV
+    ? [{ path: '/local-login', element: <LocalLoginPage /> }]
+    : []),
   {
     element: <RequireAuth access="guest" />,
     children: [
