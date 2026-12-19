@@ -155,15 +155,20 @@ export const CampaignFormProvider = ({
 
   // 포스터 생성은 단계 화면이 아니라 폼이 떠 있는 동안 이어진다. 그래야 확인 단계로 가도 끝난 포스터가 폼에 들어온다.
   // 작성 중인 저장된 캠페인을 다 불러온 뒤에만 조회한다
-  const { generation, generatePoster, requestError, resumePosterTracking } =
-    usePosterGeneration(
-      campaignId,
-      loadState.status === 'loaded' &&
-        values !== null &&
-        loadState.campaignStatus === 'DRAFT' &&
-        campaignId !== NEW_CAMPAIGN_ID,
-      setPoster,
-    );
+  const {
+    generation,
+    generatePoster,
+    requestError,
+    resultCount: posterResultCount,
+    resumePosterTracking,
+  } = usePosterGeneration(
+    campaignId,
+    loadState.status === 'loaded' &&
+      values !== null &&
+      loadState.campaignStatus === 'DRAFT' &&
+      campaignId !== NEW_CAMPAIGN_ID,
+    setPoster,
+  );
 
   if (loadState.status === 'loaded' && values) {
     // 작성 중인 캠페인만 수정할 수 있으므로 다른 상태면 상세 화면으로 보낸다
@@ -189,6 +194,7 @@ export const CampaignFormProvider = ({
           platformSettings: loadState.platformSettings,
           posterPhotos,
           posterPrompt,
+          posterResultCount,
           reload,
           requestError,
           resumePosterTracking,

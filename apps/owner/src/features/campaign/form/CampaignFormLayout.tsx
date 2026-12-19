@@ -75,11 +75,13 @@ interface ActionError {
 }
 
 // 포스터 단계 밖에서 생성 상태가 바뀌었을 때 알릴 것을 정한다. 알릴 것이 없으면 undefined.
-// 끝났다는 알림은 폼에 새 포스터가 들어왔을 때만 낸다. 상태 조회가 POSTER-031로 끝나 추적만 멈춘 경우는 만든 것이 없다
+// 만들던 중에 대기로 돌아왔을 때 만든 포스터가 폼에 들어왔으면 끝났다고, 들어오지 않았으면 생성 요청을 찾지 못한 것이라 실패로 알린다.
+// 포스터가 들어왔는지는 포스터 내용을 비교하지 않고 훅이 센 결과 조회 성공 횟수로 가린다
 const getPosterNotice = (
-  previous: { posterHtml: string | undefined; status: string },
+  previous: { resultCount: number; status: string },
   generation: PosterGenerationState,
   requestError: string | undefined,
+  resultCount: number,
   poster: CampaignPoster | null,
 ): PosterNotice | undefined => {
   if (generation.status === 'failed') {
@@ -109,16 +111,21 @@ const getPosterNotice = (
     };
   }
 
-  if (
-    previous.status === 'running' &&
-    generation.status === 'idle' &&
-    isPosterComplete(poster) &&
-    poster?.html !== previous.posterHtml
-  ) {
-    return {
-      kind: 'done',
-      message: '포스터 단계에서 결과를 확인하고 문구를 고칠 수 있어요.',
-    };
+  if (previous.status === 'running' && generation.status === 'idle') {
+    if (resultCount === previous.resultCount) {
+      return {
+        kind: 'failed',
+        message:
+          '만들던 포스터 요청을 찾지 못했어요. 포스터 단계에서 다시 만들어 주세요.',
+      };
+    }
+
+    if (isPosterComplete(poster)) {
+      return {
+        kind: 'done',
+        message: '포스터 단계에서 결과를 확인하고 문구를 고칠 수 있어요.',
+      };
+    }
   }
 
   return undefined;
@@ -134,6 +141,7 @@ export const CampaignFormLayout = () => {
     campaignId,
     generation,
     platformSettings,
+    posterResultCount,
     reload,
     requestError,
     setPoster,
@@ -143,9 +151,9 @@ export const CampaignFormLayout = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [actionError, setActionError] = useState<ActionError>();
   const [posterNotice, setPosterNotice] = useState<PosterNotice>();
-  // 직전에 생성 상태가 바뀐 때의 상태와 폼 포스터 HTML. 상태가 바뀐 렌더에서 알림을 정하는 데 쓴다
+  // 직전에 생성 상태가 바뀐 때의 상태와 결과 조회 성공 횟수. 상태가 바뀐 렌더에서 알림을 정하는 데 쓴다
   const [previousGeneration, setPreviousGeneration] = useState({
-    posterHtml: values.poster?.html,
+    resultCount: posterResultCount,
     status: generation.status,
   });
   // 확인 단계에서 수정하러 들어갈 때의 값. 저장하지 않고 확인 단계로 돌아오면 이 값으로 되돌린다
@@ -191,7 +199,7 @@ export const CampaignFormLayout = () => {
   // 생성 상태가 바뀐 렌더에서 한 번만 알림을 정한다
   if (previousGeneration.status !== generation.status) {
     setPreviousGeneration({
-      posterHtml: values.poster?.html,
+      resultCount: posterResultCount,
       status: generation.status,
     });
 
@@ -202,6 +210,7 @@ export const CampaignFormLayout = () => {
             previousGeneration,
             generation,
             requestError,
+            posterResultCount,
             values.poster,
           );
 
