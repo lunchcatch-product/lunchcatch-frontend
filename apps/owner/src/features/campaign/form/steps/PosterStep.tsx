@@ -9,11 +9,7 @@ import { Button } from '@repo/ui';
 import { Info, Plus, RotateCw, TriangleAlert, X } from 'lucide-react';
 
 import type { CouponStepValues } from '@owner/api/campaign';
-import {
-  type ImageValue,
-  isImageOfFile,
-  uploadImage,
-} from '@owner/api/imageUpload';
+import { isImageOfFile, uploadImage } from '@owner/api/imageUpload';
 import {
   type CampaignPoster,
   countPosterTextLength,
@@ -34,6 +30,7 @@ import { SkeletonBlock } from '@owner/ui/SkeletonBlock/SkeletonBlock';
 import { StatusMessage } from '@owner/ui/StatusMessage/StatusMessage';
 
 import { PosterPreview } from '../../PosterPreview';
+import type { PosterPhoto, PosterPhotoRole } from '../campaignFormContext';
 import { PosterTextFields } from '../PosterTextFields';
 import { useCampaignForm } from '../useCampaignForm';
 import { isPosterGenerating } from '../usePosterGeneration';
@@ -65,15 +62,6 @@ const toPosterPeriod = ({
 
 // 불러오는 중이면 undefined, 실패하면 null
 type Loadable<T> = T | null | undefined;
-
-type PhotoRole = 'food' | 'venue';
-
-// 포스터 생성에 쓸 사진 한 장. 고르자마자 올리고, 다 올리면 업로드 키를 생성 요청에 보낸다
-interface PosterPhoto {
-  id: string;
-  role: PhotoRole;
-  image: Extract<ImageValue, { file: File }>;
-}
 
 interface FieldGroupProps {
   legend: string;
@@ -255,17 +243,19 @@ export const PosterStep = () => {
     campaignId,
     generatePoster,
     generation,
+    posterPhotos: photos,
+    posterPrompt: prompt,
     requestError,
     resumePosterTracking,
     setPoster,
+    setPosterPhotos: setPhotos,
+    setPosterPrompt: setPrompt,
     values,
   } = useCampaignForm();
   const { coupon, poster } = values;
   const [store, setStore] = useState<Loadable<MyStore>>();
   // 값이 바뀌면 가게 정보를 다시 불러온다
   const [storeRequestId, setStoreRequestId] = useState(0);
-  const [photos, setPhotos] = useState<PosterPhoto[]>([]);
-  const [prompt, setPrompt] = useState('');
   useEffect(() => {
     let ignore = false;
 
@@ -355,7 +345,7 @@ export const PosterStep = () => {
     updatePhotoImage(id, file, uploaded);
   };
 
-  const addPhotos = (role: PhotoRole, files: File[]) => {
+  const addPhotos = (role: PosterPhotoRole, files: File[]) => {
     const added = files.map((file): PosterPhoto => ({
       id: crypto.randomUUID(),
       role,

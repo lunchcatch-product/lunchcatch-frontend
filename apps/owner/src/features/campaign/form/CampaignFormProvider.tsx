@@ -25,6 +25,7 @@ import {
 import {
   CampaignFormContext,
   type CampaignFormContextValue,
+  type PosterPhoto,
 } from './campaignFormContext';
 import { NEW_CAMPAIGN_ID } from './campaignSteps';
 import { usePosterGeneration } from './usePosterGeneration';
@@ -89,6 +90,9 @@ export const CampaignFormProvider = ({
   const [values, setValues] = useState<CampaignValues | null>(null);
   // 값이 바뀌면 다시 불러온다
   const [requestId, setRequestId] = useState(0);
+  // 포스터 단계에서 고른 사진과 분위기. 단계 화면이 아니라 폼이 갖고 있어야 다른 단계에 다녀와도 남는다
+  const [posterPhotos, setPosterPhotos] = useState<PosterPhoto[]>([]);
+  const [posterPrompt, setPosterPrompt] = useState('');
 
   useEffect(() => {
     let ignore = false;
@@ -183,10 +187,14 @@ export const CampaignFormProvider = ({
           generatePoster,
           generation,
           platformSettings: loadState.platformSettings,
+          posterPhotos,
+          posterPrompt,
           reload,
           requestError,
           resumePosterTracking,
           setPoster,
+          setPosterPhotos,
+          setPosterPrompt,
           updateStepValues,
           values,
         }}

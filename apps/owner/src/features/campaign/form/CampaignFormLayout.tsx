@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router';
-import { Toast } from '@repo/ui';
+import { Button, Toast } from '@repo/ui';
 
 import {
   type CampaignStepKey,
@@ -14,6 +14,7 @@ import {
 import {
   type CampaignPoster,
   getCampaignPoster,
+  isPosterComplete,
   isSamePoster,
   toPosterTextValues,
 } from '@owner/api/poster';
@@ -42,6 +43,16 @@ const SAVE_FAILED_MESSAGE = '잠시 후 다시 시도해 주세요.';
 
 // 만드는 중에 이전 포스터로 활성화하면 서버가 만들던 생성을 끝내(CAMPAIGN-006) 새 포스터를 잃는다
 const POSTER_GENERATING_MESSAGE = '포스터를 만드는 중이에요';
+
+// 포스터가 아직 없어 첫 생성을 기다리는 동안 포스터 단계에 보여줄 안내
+const POSTER_FIRST_GENERATING_HINT =
+  '포스터를 만들고 있어요. 다른 단계를 먼저 채워도 돼요';
+
+// 포스터 단계 밖에서 생성이 끝났을 때 알린다
+interface PosterNotice {
+  kind: 'done' | 'failed';
+  message: string;
+}
 
 // 확인 단계에서 수정하다 돌아오면 저장하지 않은 문구만 되돌린다. 그사이 생성이 끝나 서버의 포스터가 바뀌었으면
 // 서버가 이미 저장한 그 포스터를 두고, 문구는 서버에 저장된 값으로 되돌린다
@@ -77,6 +88,11 @@ export const CampaignFormLayout = () => {
   } = useCampaignForm();
   const [isSaving, setIsSaving] = useState(false);
   const [actionError, setActionError] = useState<ActionError>();
+  const [posterNotice, setPosterNotice] = useState<PosterNotice>();
+  // 직전 렌더의 생성 상태. 만들던 중에서 끝나는 때를 알아본다
+  const [previousGenerationStatus, setPreviousGenerationStatus] = useState(
+    generation.status,
+  );
   // 확인 단계에서 수정하러 들어갈 때의 값. 저장하지 않고 확인 단계로 돌아오면 이 값으로 되돌린다
   const valuesBeforeEditRef = useRef<CampaignValues | null>(null);
   // 쿠폰 저장 뒤 포스터 재조회의 순번이다. 더 새 조회가 시작됐으면 먼저 시작한 조회의 결과는 버린다
@@ -116,6 +132,34 @@ export const CampaignFormLayout = () => {
     }
   }, [isEditingFromReview, isReview, setPoster, updateStepValues, values]);
 
+  // 다른 단계에 있는 동안 포스터 생성이 끝나거나 실패하면 알린다. 포스터 단계에 있으면 그 화면이 이미 보여준다.
+  // 생성 상태가 만드는 중에서 바뀐 렌더에서 한 번만 알림을 정한다
+  if (previousGenerationStatus !== generation.status) {
+    setPreviousGenerationStatus(generation.status);
+
+    if (
+      previousGenerationStatus === 'running' &&
+      currentStep?.id !== 'poster'
+    ) {
+      if (generation.status === 'failed') {
+        setPosterNotice({ kind: 'failed', message: generation.message });
+      } else if (
+        generation.status === 'idle' &&
+        isPosterComplete(values.poster)
+      ) {
+        setPosterNotice({
+          kind: 'done',
+          message: '포스터 단계에서 결과를 확인하고 문구를 고칠 수 있어요.',
+        });
+      }
+    }
+  }
+
+  // 포스터 단계로 돌아오면 알림은 읽은 것이다. 그 단계를 떠날 때 지난 알림이 다시 뜨지 않게 지운다
+  if (posterNotice && currentStep?.id === 'poster') {
+    setPosterNotice(undefined);
+  }
+
   // 새 캠페인은 1단계를 저장해야 DRAFT가 생겨 다음 단계를 저장할 수 있다
   if (
     currentIndex === -1 ||
@@ -133,7 +177,14 @@ export const CampaignFormLayout = () => {
   const previousStep =
     currentIndex > 0 ? campaignSteps.at(currentIndex - 1) : undefined;
   const nextStep = campaignSteps.at(currentIndex + 1);
-  const canProceed = currentStep.canProceed?.(values, platformSettings) ?? true;
+  // 포스터가 아직 없는데 처음 만드는 중이면 저장할 포스터가 없어도 다음 단계로 갈 수 있다. 다 만들면 알려 준다
+  const isFirstPosterGenerating =
+    currentStep.id === 'poster' &&
+    isPosterGenerating(generation) &&
+    !isPosterComplete(values.poster);
+  const canProceed =
+    isFirstPosterGenerating ||
+    (currentStep.canProceed?.(values, platformSettings) ?? true);
   const requiredPoints = getRequiredPoints(values.budget, platformSettings);
   // 서버는 활성화 요청에서 잔액을 검사하지 않아, 확인 단계에서 앞 단계를 다 채웠으면 잔액을 보고 화면에서 막는다.
   // 1~4단계의 저장과 다음은 잔액과 상관없이 둔다
@@ -150,6 +201,17 @@ export const CampaignFormLayout = () => {
     canProceed && balanceBlockReason === null && generationBlockReason === null;
 
   const clearMessages = () => setActionError(undefined);
+
+  // 알림을 닫고 포스터 단계로 돌아간다. 확인 단계에서 왔어도 포스터를 본 뒤 순서대로 다시 밟는다
+  const goToPosterStep = () => {
+    const posterStep = campaignSteps.find(({ id }) => id === 'poster');
+
+    setPosterNotice(undefined);
+
+    if (posterStep) {
+      navigate(getCampaignEditPath(campaignId, posterStep));
+    }
+  };
 
   const goPrevious = () => {
     clearMessages();
@@ -340,7 +402,7 @@ export const CampaignFormLayout = () => {
       return;
     }
 
-    if (!isValueStep(currentStep.id)) {
+    if (!isValueStep(currentStep.id) || isFirstPosterGenerating) {
       navigate(getCampaignEditPath(campaignId, nextStep));
       return;
     }
@@ -395,6 +457,24 @@ export const CampaignFormLayout = () => {
       </div>
       {/* flex-1로 남은 높이를 채워, 내용이 짧아도 하단 버튼이 화면 아래에 붙게 한다 */}
       <main className="flex flex-1 flex-col gap-4 pt-5 pb-6">
+        {posterNotice && currentStep.id !== 'poster' && (
+          <div className="flex flex-col gap-2 px-page">
+            <Toast
+              description={posterNotice.message}
+              onClose={() => setPosterNotice(undefined)}
+              style={{ maxWidth: 'none' }}
+              title={
+                posterNotice.kind === 'done'
+                  ? '포스터를 다 만들었어요'
+                  : '포스터를 만들지 못했어요'
+              }
+              variant={posterNotice.kind === 'done' ? 'success' : 'danger'}
+            />
+            <Button onClick={goToPosterStep} variant="secondary">
+              포스터 단계로 돌아가기
+            </Button>
+          </div>
+        )}
         <h2 className="px-page text-h2-mobile font-bold text-text-primary">
           {currentStep.title}
         </h2>
@@ -416,6 +496,7 @@ export const CampaignFormLayout = () => {
       <StepActionBar
         hint={
           generationBlockReason ??
+          (isFirstPosterGenerating ? POSTER_FIRST_GENERATING_HINT : null) ??
           balanceBlockReason ??
           currentStep.progressHint?.(values, platformSettings)
         }

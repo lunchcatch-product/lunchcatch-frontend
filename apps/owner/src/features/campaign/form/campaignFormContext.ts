@@ -1,10 +1,20 @@
-import { createContext } from 'react';
+import { createContext, type Dispatch, type SetStateAction } from 'react';
 
 import type { CampaignStepKey, CampaignValues } from '@owner/api/campaign';
+import type { ImageValue } from '@owner/api/imageUpload';
 import type { PlatformSettings } from '@owner/api/platform';
 import type { PosterGenerationRequest } from '@owner/api/poster';
 
 import type { PosterGenerationState } from './usePosterGeneration';
+
+export type PosterPhotoRole = 'food' | 'venue';
+
+// 포스터 생성에 쓸 사진 한 장. 고르자마자 올리고, 다 올리면 업로드 키를 생성 요청에 보낸다
+export interface PosterPhoto {
+  id: string;
+  role: PosterPhotoRole;
+  image: Extract<ImageValue, { file: File }>;
+}
 
 export interface CampaignFormContextValue {
   campaignId: string;
@@ -31,6 +41,12 @@ export interface CampaignFormContextValue {
   generatePoster: (body: PosterGenerationRequest) => Promise<void>;
   // 만든 포스터를 불러오지 못했거나 생성 상태를 확인하지 못해 멈췄을 때 같은 요청의 조회를 다시 시작한다
   resumePosterTracking: () => void;
+  // 포스터 단계에서 고른 사진과 원하는 분위기. 단계를 오가도 남도록 폼이 갖는다.
+  // 사진은 파일 객체라 저장할 수 없어 새로고침하면 사라진다
+  posterPhotos: PosterPhoto[];
+  setPosterPhotos: Dispatch<SetStateAction<PosterPhoto[]>>;
+  posterPrompt: string;
+  setPosterPrompt: (prompt: string) => void;
   // 서버에 저장된 캠페인을 지금 화면을 둔 채 다시 불러온다. 작성 중이 아니게 됐으면 상세 화면으로 간다
   reload: () => void;
 }
