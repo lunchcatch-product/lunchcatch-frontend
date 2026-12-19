@@ -543,7 +543,12 @@ export const CampaignFormLayout = () => {
               }
               variant={posterNotice.kind === 'done' ? 'success' : 'danger'}
             />
-            <Button onClick={goToPosterStep} variant="secondary">
+            {/* 저장하는 동안에는 되돌리고 이동하면 저장 응답과 어긋나므로 저장이 끝날 때까지 막는다 */}
+            <Button
+              disabled={isSaving}
+              onClick={goToPosterStep}
+              variant="secondary"
+            >
               포스터 단계로 돌아가기
             </Button>
           </div>
