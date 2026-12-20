@@ -25,6 +25,7 @@ import {
 import {
   CampaignFormContext,
   type CampaignFormContextValue,
+  type PosterPhoto,
 } from './campaignFormContext';
 import { NEW_CAMPAIGN_ID } from './campaignSteps';
 import { usePosterGeneration } from './usePosterGeneration';
@@ -89,6 +90,9 @@ export const CampaignFormProvider = ({
   const [values, setValues] = useState<CampaignValues | null>(null);
   // 값이 바뀌면 다시 불러온다
   const [requestId, setRequestId] = useState(0);
+  // 포스터 단계에서 고른 사진과 분위기. 단계 화면이 아니라 폼이 갖고 있어야 다른 단계에 다녀와도 남는다
+  const [posterPhotos, setPosterPhotos] = useState<PosterPhoto[]>([]);
+  const [posterPrompt, setPosterPrompt] = useState('');
 
   useEffect(() => {
     let ignore = false;
@@ -151,15 +155,20 @@ export const CampaignFormProvider = ({
 
   // 포스터 생성은 단계 화면이 아니라 폼이 떠 있는 동안 이어진다. 그래야 확인 단계로 가도 끝난 포스터가 폼에 들어온다.
   // 작성 중인 저장된 캠페인을 다 불러온 뒤에만 조회한다
-  const { generation, generatePoster, requestError, resumePosterTracking } =
-    usePosterGeneration(
-      campaignId,
-      loadState.status === 'loaded' &&
-        values !== null &&
-        loadState.campaignStatus === 'DRAFT' &&
-        campaignId !== NEW_CAMPAIGN_ID,
-      setPoster,
-    );
+  const {
+    generation,
+    generatePoster,
+    requestError,
+    resultCount: posterResultCount,
+    resumePosterTracking,
+  } = usePosterGeneration(
+    campaignId,
+    loadState.status === 'loaded' &&
+      values !== null &&
+      loadState.campaignStatus === 'DRAFT' &&
+      campaignId !== NEW_CAMPAIGN_ID,
+    setPoster,
+  );
 
   if (loadState.status === 'loaded' && values) {
     // 작성 중인 캠페인만 수정할 수 있으므로 다른 상태면 상세 화면으로 보낸다
@@ -183,10 +192,15 @@ export const CampaignFormProvider = ({
           generatePoster,
           generation,
           platformSettings: loadState.platformSettings,
+          posterPhotos,
+          posterPrompt,
+          posterResultCount,
           reload,
           requestError,
           resumePosterTracking,
           setPoster,
+          setPosterPhotos,
+          setPosterPrompt,
           updateStepValues,
           values,
         }}

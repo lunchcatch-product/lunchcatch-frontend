@@ -63,6 +63,8 @@ export const usePosterGeneration = (
   const [requestError, setRequestError] = useState<string>();
   // 생성 요청의 순번이다. 더 새 요청이 시작됐으면 먼저 보낸 요청의 늦은 응답은 버린다
   const requestSeqRef = useRef(0);
+  // 생성이 끝나 만든 포스터를 불러오는 데 성공한 횟수. 등록 폼이 "만든 포스터가 들어왔다"를 포스터 내용 비교 없이 알 수 있게 한다
+  const [resultCount, setResultCount] = useState(0);
 
   // 응답 전에 폼을 나갔다가 같은 캠페인의 폼을 다시 열면, 앞 폼이 보낸 요청의 접수 응답이 이 폼에 알림으로 온다.
   // 이 폼이 아무것도 만들지 않을 때만 이어서 조회한다. 이 폼이 보냈거나 조회 중인 더 새 요청이 있으면 그 알림은 버린다
@@ -125,6 +127,7 @@ export const usePosterGeneration = (
 
       if (saved.ok && saved.data) {
         applyCreatedPoster(saved.data.poster);
+        setResultCount((count) => count + 1);
         finish({ status: 'idle' });
         return;
       }
@@ -243,5 +246,11 @@ export const usePosterGeneration = (
         : prev,
     );
 
-  return { generation, generatePoster, requestError, resumePosterTracking };
+  return {
+    generation,
+    generatePoster,
+    requestError,
+    resultCount,
+    resumePosterTracking,
+  };
 };

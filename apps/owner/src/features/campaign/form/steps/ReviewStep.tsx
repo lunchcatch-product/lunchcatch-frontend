@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useEffectEvent, useState } from 'react';
 import { Link, useOutletContext } from 'react-router';
 import { Info, RotateCw } from 'lucide-react';
 
@@ -9,6 +9,7 @@ import {
   isValidTarget,
 } from '@owner/api/campaign';
 import {
+  type CampaignPoster,
   getCampaignPoster,
   isPosterComplete,
   type SavedPoster,
@@ -88,7 +89,7 @@ const findStep = (id: CampaignStep['id']) =>
 
 // 등록 5단계: 앞 단계 입력을 한눈에 확인하고, 잔액을 안내한 뒤 활성화를 요청한다
 export const ReviewStep = () => {
-  const { campaignId, generation, platformSettings, values } =
+  const { campaignId, generation, platformSettings, setPoster, values } =
     useCampaignForm();
   const { budget, coupon, poster, target } = values;
   const posterId = poster?.posterId;
@@ -104,6 +105,12 @@ export const ReviewStep = () => {
   const [enteredHtml] = useState(posterHtml);
   // 값이 바뀌면 서버 포스터를 다시 불러온다
   const [posterRequestId, setPosterRequestId] = useState(0);
+  // 활성화 조건은 폼의 포스터를 읽는다. 생성이 끝났는데 결과 조회가 중단돼 폼에 포스터가 없으면, 서버에서 받은 완성 포스터를 폼에 넣어
+  // 미리보기에는 보이는데 단계는 미완성이라 활성화가 막히는 어긋남을 없앤다. 폼에 이미 포스터가 있으면 건드리지 않는다.
+  // 폼의 setPoster는 그릴 때마다 새로 만들어져 effect 이벤트로 감싼다
+  const adoptSavedPoster = useEffectEvent((saved: CampaignPoster) =>
+    setPoster((prev) => prev ?? saved),
+  );
   // 활성화를 막을지 판단하는 레이아웃이 불러온 잔액을 그대로 보여준다
   const { balance, retryBalance } = useOutletContext<ReviewOutletContext>();
 
@@ -130,6 +137,10 @@ export const ReviewStep = () => {
       if (!ignore) {
         setSavedPoster(result.ok ? (result.data ?? 'none') : null);
         setFetchedForHtml(posterHtml);
+
+        if (result.ok && result.data) {
+          adoptSavedPoster(result.data.poster);
+        }
       }
     });
 
