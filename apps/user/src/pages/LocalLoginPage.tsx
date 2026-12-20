@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 
+import { API_BASE_URL } from '@user/api/client';
 import { fetchMyProfile } from '@user/api/member';
 import { useAuth } from '@user/auth/useAuth';
 
@@ -14,20 +15,36 @@ const LocalLoginPage = () => {
   const [searchParams] = useSearchParams();
   const memberId = searchParams.get('memberId');
   const [failed, setFailed] = useState(false);
-  // 개발 모드에서 effect가 두 번 실행돼도 한 번만 로그인한다
-  const hasRequested = useRef(false);
 
   useEffect(() => {
-    if (hasRequested.current || !memberId) return;
-    hasRequested.current = true;
+    if (!memberId) return;
 
-    // 쿠키만 필요하므로 이동은 따라가지 않는다. 쿠키는 이동 응답에 실려 와서 이동하지 않아도 저장된다
-    fetch(`${LOGIN_PATH}?memberId=${encodeURIComponent(memberId)}`, {
-      credentials: 'include',
-      redirect: 'manual',
-    })
-      .then(() => fetchMyProfile())
+    // 화면을 벗어나면 늦게 온 응답으로 로그인하거나 이동하지 않는다.
+    // 개발 모드에서 effect가 두 번 실행되면 앞의 것을 버리고 뒤의 것이 끝낸다. 같은 회원의 로그인이라 두 번 보내도 같다
+    let ignore = false;
+
+    // 쿠키만 필요하므로 이동은 따라가지 않는다. 쿠키는 이동 응답에 실려 와서 이동하지 않아도 저장된다.
+    // 프로필 조회와 같은 서버로 보내야 그 쿠키가 조회에 실린다
+    fetch(
+      `${API_BASE_URL}${LOGIN_PATH}?memberId=${encodeURIComponent(memberId)}`,
+      { credentials: 'include', redirect: 'manual' },
+    )
+      .then((response) => {
+        // 정상 응답은 이동이다. 수동 이동은 열 수 없는 응답(opaqueredirect)으로 온다. 그 밖의 오류는 로그인이 되지 않은 것이다
+        if (response.type !== 'opaqueredirect' && !response.ok) {
+          throw new Error(`로컬 로그인 실패: ${response.status}`);
+        }
+
+        return fetchMyProfile();
+      })
       .then((profile) => {
+        if (ignore) return;
+
+        // 이미 다른 회원으로 로그인해 있던 쿠키가 아니라 요청한 회원인지 확인한다
+        if (String(profile.memberId) !== memberId) {
+          throw new Error('요청한 회원과 다른 회원으로 로그인됨');
+        }
+
         login({
           id: String(profile.memberId),
           nickname: profile.nickname,
@@ -35,7 +52,13 @@ const LocalLoginPage = () => {
         });
         navigate('/swipe', { replace: true });
       })
-      .catch(() => setFailed(true));
+      .catch(() => {
+        if (!ignore) setFailed(true);
+      });
+
+    return () => {
+      ignore = true;
+    };
   }, [login, memberId, navigate]);
 
   return (

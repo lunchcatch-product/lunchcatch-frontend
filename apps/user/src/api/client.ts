@@ -36,7 +36,7 @@ interface RequestOptions {
 
 // API 서버 주소. 배포에서는 https://api.lunchcatch.com 처럼 다른 주소를 넣고,
 // 개발에서는 비워 두어 같은 주소의 /v1로 부르면 Vite 프록시가 API 서버로 넘긴다 (vite.config.ts)
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(
+export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(
   /\/$/,
   '',
 );

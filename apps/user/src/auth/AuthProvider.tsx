@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import type { AuthUser } from '@user/api/auth';
 import { onSessionExpired } from '@user/api/client';
@@ -21,6 +21,8 @@ const readStoredUser = (): AuthUser | null => {
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<AuthUser | null>(readStoredUser);
+  // 로그인할 때마다 올린다. 앱을 열 때 보낸 확인 요청이 그 뒤에 도착해 새 로그인을 옛 회원으로 되돌리지 않게 가려낸다
+  const loginCount = useRef(0);
 
   const saveUser = (nextUser: AuthUser | null) => {
     setUser(nextUser);
@@ -44,10 +46,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     if (!readStoredUser()) return;
 
+    const requestedAt = loginCount.current;
+
     fetchMyProfile()
       .then((profile) => {
-        // 응답을 기다리는 사이 로그아웃했으면 지운 로그인 정보를 되살리지 않는다
-        if (!readStoredUser()) return;
+        // 응답을 기다리는 사이 로그아웃했으면 지운 로그인 정보를 되살리지 않는다.
+        // 그사이 다시 로그인했으면 이 응답은 이전 회원의 것이라 버린다
+        if (!readStoredUser() || loginCount.current !== requestedAt) return;
 
         saveUser({
           id: String(profile.memberId),
@@ -62,7 +67,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     <AuthContext
       value={{
         user,
-        login: saveUser,
+        login: (nextUser) => {
+          loginCount.current += 1;
+          saveUser(nextUser);
+        },
         completeOnboarding: () => {
           if (user) {
             saveUser({ ...user, isOnboarded: true });
