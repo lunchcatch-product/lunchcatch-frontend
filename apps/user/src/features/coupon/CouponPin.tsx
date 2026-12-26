@@ -3,6 +3,7 @@ import { CircleCheck, Clock, LockKeyhole, Store, X } from 'lucide-react';
 
 import { getNow } from '@user/api/clock';
 import { type Coupon, fetchCoupon, redeemCoupon } from '@user/api/coupon';
+import { formatCountdown } from '@user/hooks/useOpenCountdown';
 import ActionButton from '@user/ui/ActionButton/ActionButton';
 
 import {
@@ -15,26 +16,6 @@ import {
 
 const TICK_MS = 1000;
 const PIN_LENGTH = 4;
-
-// 다시 입력할 수 있을 때까지 남은 시간을 04:52 모양으로 바꾼다. 마지막 1초까지 보이도록 올림한다
-const formatSeconds = (remainingMs: number) => {
-  const totalSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-};
-
-// 사용 시작까지 남은 시간을 01:24:32 모양으로 바꾼다
-const formatHms = (remainingMs: number) => {
-  const totalSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
-  return [
-    Math.floor(totalSeconds / 3600),
-    Math.floor((totalSeconds % 3600) / 60),
-    totalSeconds % 60,
-  ]
-    .map((value) => String(value).padStart(2, '0'))
-    .join(':');
-};
 
 const formatDateTime = (isoString: string) =>
   new Date(isoString).toLocaleString('ko-KR', {
@@ -162,7 +143,8 @@ const PinForm = ({ coupon, now, onCouponChange }: PinFormProps) => {
         {isLocked && (
           <span aria-hidden="true" className="font-bold">
             {' '}
-            {formatSeconds(lockedUntil - now)}
+            {/* 길어도 5분이라 분과 초만 보여준다 */}
+            {formatCountdown(lockedUntil - now).slice(3)}
           </span>
         )}
       </p>
@@ -247,7 +229,7 @@ const CouponPin = ({ coupon: listCoupon, onClose }: CouponPinProps) => {
             {formatClock(coupon.usableStartTime)}부터 사용할 수 있어요
           </p>
           <p className="text-display-mobile font-bold text-text-brand tabular-nums">
-            {formatHms(Date.parse(coupon.usableStartTime) - now)}
+            {formatCountdown(Date.parse(coupon.usableStartTime) - now)}
           </p>
           <p className="text-caption-mobile text-text-secondary">
             시간이 되면 핀 입력 칸이 자동으로 열려요
