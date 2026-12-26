@@ -46,6 +46,8 @@ export interface CouponStepValues {
   // HH:mm, 30분 단위
   usableFrom: string;
   usableUntil: string;
+  // 손님 휴대폰에 입력해 쿠폰을 사용 처리하는 숫자 4자리. 0482처럼 0으로 시작할 수 있어 문자열로 둔다
+  couponPin: string;
   // 선택 입력. 이 금액(원) 이상 주문해야 쿠폰을 쓸 수 있다. 입력하지 않으면 null
   minOrderAmount: number | null;
   // 선택 입력. NOTICE_MAX_LENGTH자 이하. 입력하지 않으면 빈 문자열
@@ -296,6 +298,7 @@ export const createInitialCampaignValues = (): CampaignValues => ({
     issueLimit: null,
     usableFrom: USABLE_TIME_START,
     usableUntil: USABLE_TIME_END,
+    couponPin: '',
     minOrderAmount: null,
     notice: '',
   },
@@ -335,7 +338,7 @@ const fetchCampaignDetail = async (id: string): Promise<Campaign> =>
     ),
   );
 
-// 목록 항목에는 중단 사유, 할인 메뉴, 발급 수량, 사용 가능 시간, 노출 대상이 없다.
+// 목록 항목에는 중단 사유, 할인 메뉴, 발급 수량, 사용 가능 시간, 쿠폰 핀, 노출 대상이 없다.
 // 이 값을 보여주는 현재 캠페인은 상세로 다시 채우고, 지난 캠페인은 제목·기간·상태만 쓰므로 비워 둔다.
 // 제목에 필요한 할인 메뉴는 이름을 보여주는 화면에서만 fillEndedMenuCampaign으로 채운다
 const toListedCampaign = (item: CampaignListItemResponse): Campaign => ({
@@ -352,6 +355,7 @@ const toListedCampaign = (item: CampaignListItemResponse): Campaign => ({
     issueLimit: null,
     usableFrom: '',
     usableUntil: '',
+    couponPin: '',
     minOrderAmount: null,
     notice: '',
   },
@@ -483,6 +487,7 @@ interface CampaignDetailResponse {
   // HH:mm:ss로 온다
   usableStartTime: string;
   usableEndTime: string;
+  couponPin: string;
   // 입력하지 않았으면 null
   minOrderAmount: number | null;
   notice: string | null;
@@ -533,6 +538,7 @@ const toCampaign = (data: CampaignDetailResponse): Campaign => ({
     issueLimit: data.issueQuantity,
     usableFrom: data.usableStartTime.slice(0, 5),
     usableUntil: data.usableEndTime.slice(0, 5),
+    couponPin: data.couponPin,
     minOrderAmount: data.minOrderAmount,
     notice: data.notice ?? '',
   },
@@ -764,6 +770,7 @@ export const saveCouponStep = async (
         issueQuantity: coupon.issueLimit,
         usableStartTime: toServerTime(coupon.usableFrom),
         usableEndTime: toServerTime(coupon.usableUntil),
+        couponPin: coupon.couponPin,
         // 선택 입력은 비우면 보내지 않는다
         ...(coupon.minOrderAmount !== null
           ? { minOrderAmount: coupon.minOrderAmount }
