@@ -200,6 +200,7 @@ export const ReviewStep = () => {
             label="사용 가능 시간"
             value={`매일 ${coupon.usableFrom} ~ ${coupon.usableUntil}`}
           />
+          <DetailRow label="쿠폰 핀 번호" value={coupon.couponPin} />
           {coupon.minOrderAmount !== null && (
             <DetailRow
               label="최소 주문 금액"
