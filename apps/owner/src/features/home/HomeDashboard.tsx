@@ -1,10 +1,8 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
 import {
   ChevronRight,
   CircleAlert,
   CircleHelp,
-  QrCode,
   RotateCw,
   Wallet,
 } from 'lucide-react';
@@ -22,8 +20,6 @@ import { HomeCampaignSection } from './HomeCampaignSection';
 import { RecentPerformance } from './RecentPerformance';
 import { TutorialSheet } from './TutorialSheet';
 import { useHome } from './useHome';
-
-const QR_SCAN_PATH = '/qr-scan';
 
 interface HomeHeaderProps {
   // 불러오는 중이면 null. 가게 이름과 잔액 자리만 스켈레톤으로 두고 사용법은 그대로 그린다.
@@ -118,23 +114,7 @@ const LowBalanceAlert = ({ onCharge }: { onCharge: () => void }) => (
   </div>
 );
 
-// 쿠폰 사용 처리는 실제로 매장 기기에서 손님이 직접 하고, 점주 앱 QR 스캔은 시연용이다.
-// 홈의 주 기능처럼 보이지 않도록 보조 버튼으로 두되, 시연할 때 바로 찾을 수 있게 자리는 위에 둔다
-const QrScanLink = () => (
-  <Link
-    className="flex h-13 items-center gap-2.5 rounded-xl border border-border-subtle bg-bg-surface px-4 text-body-mobile font-medium text-text-primary transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action-primary"
-    to={QR_SCAN_PATH}
-  >
-    <QrCode aria-hidden="true" className="size-5 text-action-primary" />
-    <span className="flex-1">QR로 쿠폰 사용 처리</span>
-    <ChevronRight
-      aria-hidden="true"
-      className="size-5 shrink-0 text-text-tertiary"
-    />
-  </Link>
-);
-
-// 홈 탭. 점심에 앱을 열면 가장 먼저 보는 화면이라 QR 스캔과 오늘 캠페인 상황을 위에 둔다
+// 홈 탭. 점심에 앱을 열면 가장 먼저 보는 화면이라 오늘 캠페인 상황을 위에 둔다
 export const HomeDashboard = () => {
   const {
     balance,
@@ -164,7 +144,7 @@ export const HomeDashboard = () => {
       );
     }
 
-    // 자리마다 따로 불러와 받은 자리부터 채운다. 고정된 부분(사용법, QR, 섹션 제목)은 그대로 두고
+    // 자리마다 따로 불러와 받은 자리부터 채운다. 고정된 부분(사용법, 섹션 제목)은 그대로 두고
     // 불러오는 중인 값 자리만 스켈레톤으로, 실패한 자리만 다시 시도로 둔다
     const storeData = store.status === 'success' ? store.data : null;
     const balanceValue =
@@ -210,7 +190,6 @@ export const HomeDashboard = () => {
           store={storeData}
         />
         {isPausedByNoPoints && <LowBalanceAlert onCharge={openCharge} />}
-        <QrScanLink />
         {/* 캠페인 제목에 가게 메뉴 이름이 들어가, 가게 정보를 받기 전에는 캠페인 자리도 불러오는 중으로 둔다 */}
         <HomeCampaignSection
           campaigns={storeData ? campaignList : null}
