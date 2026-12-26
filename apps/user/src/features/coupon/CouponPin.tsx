@@ -30,10 +30,16 @@ interface PinFormProps {
   coupon: Coupon;
   now: number;
   onCouponChange: (coupon: Coupon) => void;
+  onUsedAfterClose: () => void;
 }
 
 // 가게 직원이 손님 휴대폰에 핀을 입력하는 칸. 핀은 이 화면에만 두고 저장하거나 기록하지 않는다
-const PinForm = ({ coupon, now, onCouponChange }: PinFormProps) => {
+const PinForm = ({
+  coupon,
+  now,
+  onCouponChange,
+  onUsedAfterClose,
+}: PinFormProps) => {
   const [pin, setPin] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -45,12 +51,19 @@ const PinForm = ({ coupon, now, onCouponChange }: PinFormProps) => {
     ? '입력 횟수를 넘었어요. 잠시 뒤에 다시 입력해 주세요'
     : errorMessage;
 
+  // 응답을 기다리는 사이 시트를 닫았으면 입력 칸이 없다. 완료 화면을 볼 수 없으니 쿠폰함에 알린다
+  // 시트는 열려 있고 사용 시간만 끝나도 입력 칸이 없어서, 완료 화면은 늘 바꿔 둔다
+  const showUsed = (usedCoupon: Coupon) => {
+    onCouponChange(usedCoupon);
+    if (!inputRef.current) onUsedAfterClose();
+  };
+
   const submit = async () => {
     const result = await redeemCoupon(coupon.memberCouponId, pin);
 
     switch (result.status) {
       case 'used':
-        onCouponChange({
+        showUsed({
           ...coupon,
           state: 'USED',
           discountAmount: result.discountAmount,
@@ -59,7 +72,7 @@ const PinForm = ({ coupon, now, onCouponChange }: PinFormProps) => {
         return;
       case 'alreadyUsed':
         // 앞선 요청이 성공했는데 응답만 받지 못했을 수 있어 사용 완료로 바꾼다. 사용 시각은 조회되면 함께 보여준다
-        onCouponChange(
+        showUsed(
           await fetchCoupon(coupon.memberCouponId).catch((): Coupon => ({
             ...coupon,
             state: 'USED',
@@ -164,10 +177,16 @@ interface CouponPinProps {
   coupon: Coupon;
   // 넘기면 시트 오른쪽 위에 닫기(×) 버튼을 둔다
   onClose?: () => void;
+  // 사용 처리가 끝나기 전에 시트를 닫았는데 사용됐을 때 부른다
+  onUsedAfterClose: () => void;
 }
 
 // 가게 직원이 핀을 입력해 쿠폰을 사용하는 화면. 쿠폰함에서 시트로 띄운다
-const CouponPin = ({ coupon: listCoupon, onClose }: CouponPinProps) => {
+const CouponPin = ({
+  coupon: listCoupon,
+  onClose,
+  onUsedAfterClose,
+}: CouponPinProps) => {
   const [coupon, setCoupon] = useState(listCoupon);
   const [now, setNow] = useState(getNow);
 
@@ -238,7 +257,14 @@ const CouponPin = ({ coupon: listCoupon, onClose }: CouponPinProps) => {
       );
     }
 
-    return <PinForm coupon={coupon} now={now} onCouponChange={setCoupon} />;
+    return (
+      <PinForm
+        coupon={coupon}
+        now={now}
+        onCouponChange={setCoupon}
+        onUsedAfterClose={onUsedAfterClose}
+      />
+    );
   };
 
   return (

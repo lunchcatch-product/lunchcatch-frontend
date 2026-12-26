@@ -137,27 +137,33 @@ const AvailableCoupons = () => {
     setAttempt((current) => current + 1);
   };
 
+  const toast = toastMessage && (
+    <div className="absolute inset-x-0 top-0 z-20 px-page pt-3">
+      <FeedbackToast message={toastMessage} />
+    </div>
+  );
+
   if (coupons?.length === 0) {
     return (
-      <EmptyState
-        description={EMPTY_DESCRIPTIONS[getIssuePhase(now)]}
-        image={mascotCouponEmpty}
-        title="사용 가능한 쿠폰이 없어요"
-      >
-        <ActionButton onClick={() => navigate('/swipe')}>
-          점심 포스터 보기
-        </ActionButton>
-      </EmptyState>
+      <div className="relative flex flex-1 flex-col">
+        {/* 마지막 쿠폰을 쓰거나 지워 목록이 비어도 결과를 알린다 */}
+        {toast}
+        <EmptyState
+          description={EMPTY_DESCRIPTIONS[getIssuePhase(now)]}
+          image={mascotCouponEmpty}
+          title="사용 가능한 쿠폰이 없어요"
+        >
+          <ActionButton onClick={() => navigate('/swipe')}>
+            점심 포스터 보기
+          </ActionButton>
+        </EmptyState>
+      </div>
     );
   }
 
   return (
     <div className="relative px-page pt-4 pb-6">
-      {toastMessage && (
-        <div className="absolute inset-x-0 top-0 z-20 px-page pt-3">
-          <FeedbackToast message={toastMessage} />
-        </div>
-      )}
+      {toast}
       {coupons === null && <CouponLoadError onRetry={retry} />}
       {coupons === undefined && (
         <>
@@ -232,6 +238,10 @@ const AvailableCoupons = () => {
             coupon={selectedCoupon}
             key={selectedCoupon.memberCouponId}
             onClose={closeSheet}
+            onUsedAfterClose={() => {
+              setToastMessage('쿠폰을 사용했어요');
+              setAttempt((current) => current + 1);
+            }}
           />
         )}
       </BottomSheet>
