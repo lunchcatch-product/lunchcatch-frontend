@@ -30,6 +30,7 @@ import {
   formatRadius,
   getDiscountTargetValue,
 } from '../campaignFormat';
+import { CouponPinValue } from '../CouponPinValue';
 import { PosterPreview } from '../PosterPreview';
 import { DetailNote, DetailRow, DetailSection } from './DetailSection';
 import { useCampaignDetail } from './useCampaignDetail';
@@ -148,7 +149,12 @@ const CampaignContent = ({
           label="사용 가능 시간"
           value={`매일 ${coupon.usableFrom} ~ ${coupon.usableUntil}`}
         />
-        <DetailRow label="쿠폰 핀 번호" value={coupon.couponPin} />
+        <DetailRow
+          label="쿠폰 핀 번호"
+          value={
+            coupon.couponPin && <CouponPinValue couponPin={coupon.couponPin} />
+          }
+        />
         {coupon.minOrderAmount !== null && (
           <DetailRow
             label="최소 주문 금액"
