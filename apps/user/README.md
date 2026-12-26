@@ -6,9 +6,9 @@
 
 [← 프로젝트 README로 돌아가기](../../README.md)
 
-| ① 오늘 점심 | ② 찜 목록 | ③ 쿠폰 QR |
+| ① 오늘 점심 | ② 찜 목록 | ③ 쿠폰 사용 |
 | :---: | :---: | :---: |
-| <img src="../../docs/images/user-swipe.webp" alt="오늘 점심 스와이프 피드" width="240" /> | <img src="../../docs/images/user-wishlist-open.webp" alt="11:00 오픈 뒤 찜 목록" width="240" /> | <img src="../../docs/images/user-coupon-qr.webp" alt="60초 1회용 쿠폰 QR" width="240" /> |
+| <img src="../../docs/images/user-swipe.webp" alt="오늘 점심 스와이프 피드" width="240" /> | <img src="../../docs/images/user-wishlist-open.webp" alt="11:00 오픈 뒤 찜 목록" width="240" /> | <img src="../../docs/images/user-coupon-pin.webp" alt="직원이 핀 번호 4자리를 입력하는 쿠폰 사용 화면" width="240" /> |
 
 | 탐색 | 지도 보기 | 가게 상세 |
 | :---: | :---: | :---: |
