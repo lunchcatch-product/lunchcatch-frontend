@@ -34,6 +34,7 @@ const activeCampaign: Campaign = {
     issueLimit: 50,
     usableFrom: '11:30',
     usableUntil: '15:00',
+    couponPin: '0482',
     minOrderAmount: null,
     notice: '',
   },

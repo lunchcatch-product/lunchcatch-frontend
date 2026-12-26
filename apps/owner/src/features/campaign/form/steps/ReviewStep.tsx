@@ -29,6 +29,7 @@ import {
   formatRadius,
   getDiscountTargetValue,
 } from '../../campaignFormat';
+import { CouponPinValue } from '../../CouponPinValue';
 import { DetailNote, DetailRow } from '../../detail/DetailSection';
 import { PosterPreview } from '../../PosterPreview';
 import {
@@ -199,6 +200,14 @@ export const ReviewStep = () => {
           <DetailRow
             label="사용 가능 시간"
             value={`매일 ${coupon.usableFrom} ~ ${coupon.usableUntil}`}
+          />
+          <DetailRow
+            label="쿠폰 핀 번호"
+            value={
+              coupon.couponPin && (
+                <CouponPinValue couponPin={coupon.couponPin} />
+              )
+            }
           />
           {coupon.minOrderAmount !== null && (
             <DetailRow
