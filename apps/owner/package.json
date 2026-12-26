@@ -16,12 +16,10 @@
     "@repo/utils": "workspace:*",
     "@tosspayments/tosspayments-sdk": "catalog:",
     "axios": "catalog:",
-    "barcode-detector": "catalog:",
     "lucide-react": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "react-router": "catalog:",
-    "zxing-wasm": "catalog:"
+    "react-router": "catalog:"
   },
   "devDependencies": {
     "@babel/core": "catalog:",
