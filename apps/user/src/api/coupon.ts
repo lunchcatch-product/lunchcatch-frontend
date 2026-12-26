@@ -349,6 +349,57 @@ export interface CouponSummary {
 export const fetchCouponSummary = () =>
   request<CouponSummary>('/v1/coupons/summary');
 
+// 핀으로 쿠폰을 사용한 결과
+// wrongPin: 핀이 틀림(쿠폰은 그대로), rateLimited: 5분에 5번을 넘김, alreadyUsed: 이미 사용함
+// notUsable: 만료·삭제됐거나 사용 시간이 아니거나 본인 쿠폰이 아님, accountUnavailable: 정지 등 쓸 수 없는 회원 상태
+export type RedeemResult =
+  | { status: 'used'; discountAmount: number; useTime: string }
+  | { status: 'rateLimited'; retryAfterSeconds: number }
+  | { status: 'wrongPin' | 'alreadyUsed' | 'notUsable' | 'accountUnavailable' };
+
+// Retry-After를 받지 못했을 때 기다릴 시간. 서버가 횟수를 세는 5분에 맞춘다
+const REDEEM_RETRY_FALLBACK_SECONDS = 300;
+
+// 가게 직원이 입력한 핀으로 쿠폰을 사용한다 (POST /v1/coupons/{memberCouponId}:redeem)
+// 응답을 받지 못했거나 서버 오류면 그대로 던진다. 다시 보내도 두 번 사용되지 않는다
+export const redeemCoupon = async (
+  memberCouponId: number,
+  couponPin: string,
+): Promise<RedeemResult> => {
+  try {
+    const { discountAmount, useTime } = await request<{
+      discountAmount: number;
+      useTime: string;
+    }>(`/v1/coupons/${memberCouponId}:redeem`, {
+      method: 'POST',
+      body: { couponPin },
+    });
+    return { status: 'used', discountAmount, useTime };
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+
+    switch (error.code) {
+      case 'COUPON-014':
+        return { status: 'wrongPin' };
+      case 'COUPON-015':
+        return {
+          status: 'rateLimited',
+          retryAfterSeconds:
+            error.retryAfterSeconds ?? REDEEM_RETRY_FALLBACK_SECONDS,
+        };
+      case 'COUPON-012':
+        return { status: 'alreadyUsed' };
+      case 'COUPON-002':
+      case 'COUPON-011':
+        return { status: 'notUsable' };
+      case 'COUPON-003':
+        return { status: 'accountUnavailable' };
+      default:
+        throw error;
+    }
+  }
+};
+
 // 가게에서 보여줄 1회용 QR. 서버가 그려 준 QR 이미지와 만료 시각
 export interface QrToken {
   // <img src>에 바로 넣을 수 있는 이미지 주소 (data URL)
