@@ -54,7 +54,6 @@ import PointChargePage from '@owner/pages/PointChargePage';
 import PointChargeSuccessPage from '@owner/pages/PointChargeSuccessPage';
 import PointHistoryPage from '@owner/pages/PointHistoryPage';
 import PointRefundPage from '@owner/pages/PointRefundPage';
-import QrScanPage from '@owner/pages/QrScanPage';
 import RouteErrorPage from '@owner/pages/RouteErrorPage';
 import SignupCompletePage from '@owner/pages/SignupCompletePage';
 import SignupHoursPage from '@owner/pages/SignupHoursPage';
@@ -172,7 +171,6 @@ export const router = createBrowserRouter([
                 path: POINT_CHARGE_FAIL_PATH,
                 element: <PointChargeFailPage />,
               },
-              { path: '/qr-scan', element: <QrScanPage /> },
               {
                 path: '/campaigns/:id/edit',
                 element: <CampaignFormPage />,
