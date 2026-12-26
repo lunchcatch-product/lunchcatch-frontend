@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router';
 import { Button, Toast } from '@repo/ui';
 
@@ -150,7 +150,6 @@ export const CampaignFormLayout = () => {
   } = useCampaignForm();
   const [isSaving, setIsSaving] = useState(false);
   const [actionError, setActionError] = useState<ActionError>();
-  const actionErrorRef = useRef<HTMLDivElement>(null);
   const [posterNotice, setPosterNotice] = useState<PosterNotice>();
   // 직전에 생성 상태가 바뀐 때의 상태와 결과 조회 성공 횟수. 상태가 바뀐 렌더에서 알림을 정하는 데 쓴다
   const [previousGeneration, setPreviousGeneration] = useState({
@@ -174,17 +173,6 @@ export const CampaignFormLayout = () => {
   const isReview = currentStep?.id === 'review';
   // 확인 단계에서 활성화를 요청해도 되는지 보려고 잔액을 불러온다. 확인 단계 화면도 이 값을 받아 보여준다
   const { balance, retryBalance } = useReviewBalance(isReview, locationKey);
-
-  // 안내는 긴 폼의 맨 아래에 붙어 화면 밖일 수 있으므로 보이는 곳까지 스크롤한다.
-  // 안내를 남긴 채 포스터 단계로 보내기도 하므로 단계가 바뀔 때도 맞춘다
-  useEffect(() => {
-    if (actionError) {
-      actionErrorRef.current?.scrollIntoView({
-        behavior: 'smooth',
-        block: 'nearest',
-      });
-    }
-  }, [actionError, pathname]);
 
   // 이전 버튼, 상단 뒤로 가기, 브라우저 뒤로 가기 어느 쪽으로 돌아와도 고친 값을 버린다.
   // 확인 단계가 고친 값으로 한 번 그려지지 않도록 그리기 전에 되돌린다
@@ -580,8 +568,11 @@ export const CampaignFormLayout = () => {
         <Outlet
           context={{ balance, retryBalance } satisfies ReviewOutletContext}
         />
+      </main>
+      {/* 긴 폼에서도 실패 안내가 화면 밖에 남지 않게 하단 버튼과 함께 붙인다 */}
+      <div className="sticky bottom-0 z-10">
         {actionError && (
-          <div className="scroll-mb-32 px-page" ref={actionErrorRef}>
+          <div className="px-page pb-3">
             <Toast
               description={actionError.message}
               onClose={actionError.onClose}
@@ -591,25 +582,25 @@ export const CampaignFormLayout = () => {
             />
           </div>
         )}
-      </main>
-      <StepActionBar
-        hint={
-          generationBlockReason ??
-          (isFirstPosterGenerating ? POSTER_FIRST_GENERATING_HINT : null) ??
-          balanceBlockReason ??
-          currentStep.progressHint?.(values, platformSettings)
-        }
-        isNextDisabled={!canGoNext}
-        isNextLoading={isSaving}
-        nextLabel={
-          isEditingFromReview ? '저장' : nextStep ? '다음' : '활성화 요청'
-        }
-        onNext={handleNext}
-        // 확인 단계에서 들어온 1단계는 이전 버튼으로 확인 단계에 돌아갈 수 있게 둔다
-        onPrevious={
-          previousStep || isEditingFromReview ? goPrevious : undefined
-        }
-      />
+        <StepActionBar
+          hint={
+            generationBlockReason ??
+            (isFirstPosterGenerating ? POSTER_FIRST_GENERATING_HINT : null) ??
+            balanceBlockReason ??
+            currentStep.progressHint?.(values, platformSettings)
+          }
+          isNextDisabled={!canGoNext}
+          isNextLoading={isSaving}
+          nextLabel={
+            isEditingFromReview ? '저장' : nextStep ? '다음' : '활성화 요청'
+          }
+          onNext={handleNext}
+          // 확인 단계에서 들어온 1단계는 이전 버튼으로 확인 단계에 돌아갈 수 있게 둔다
+          onPrevious={
+            previousStep || isEditingFromReview ? goPrevious : undefined
+          }
+        />
+      </div>
     </>
   );
 };
