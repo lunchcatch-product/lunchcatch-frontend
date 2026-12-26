@@ -67,7 +67,7 @@ const FeedFilterButton = ({
     <>
       <button
         aria-label={summary ? `피드 필터, ${summary} 적용 중` : '피드 필터'}
-        // 회색 글자만 있으면 버튼으로 안 보여서, 쿠폰함 QR 보기처럼 흰 바탕에 테두리를 둔다
+        // 회색 글자만 있으면 버튼으로 안 보여서, 흰 바탕에 테두리를 둔다
         className="flex h-8 max-w-full items-center gap-1 rounded-full border border-border-subtle bg-bg-surface px-3 text-body-sm-mobile font-medium text-text-primary active:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-action-primary disabled:opacity-50"
         // 처음 불러오는 중이거나 다시 불러오는 중에는 누를 수 없다. 실패했으면 눌러서 다시 불러온다
         disabled={(!filter && !hasLoadError) || isReloading}

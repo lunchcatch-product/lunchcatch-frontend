@@ -568,8 +568,11 @@ export const CampaignFormLayout = () => {
         <Outlet
           context={{ balance, retryBalance } satisfies ReviewOutletContext}
         />
+      </main>
+      {/* 긴 폼에서도 실패 안내가 화면 밖에 남지 않게 하단 버튼과 함께 붙인다 */}
+      <div className="sticky bottom-0 z-10">
         {actionError && (
-          <div className="px-page">
+          <div className="px-page pb-3">
             <Toast
               description={actionError.message}
               onClose={actionError.onClose}
@@ -579,25 +582,25 @@ export const CampaignFormLayout = () => {
             />
           </div>
         )}
-      </main>
-      <StepActionBar
-        hint={
-          generationBlockReason ??
-          (isFirstPosterGenerating ? POSTER_FIRST_GENERATING_HINT : null) ??
-          balanceBlockReason ??
-          currentStep.progressHint?.(values, platformSettings)
-        }
-        isNextDisabled={!canGoNext}
-        isNextLoading={isSaving}
-        nextLabel={
-          isEditingFromReview ? '저장' : nextStep ? '다음' : '활성화 요청'
-        }
-        onNext={handleNext}
-        // 확인 단계에서 들어온 1단계는 이전 버튼으로 확인 단계에 돌아갈 수 있게 둔다
-        onPrevious={
-          previousStep || isEditingFromReview ? goPrevious : undefined
-        }
-      />
+        <StepActionBar
+          hint={
+            generationBlockReason ??
+            (isFirstPosterGenerating ? POSTER_FIRST_GENERATING_HINT : null) ??
+            balanceBlockReason ??
+            currentStep.progressHint?.(values, platformSettings)
+          }
+          isNextDisabled={!canGoNext}
+          isNextLoading={isSaving}
+          nextLabel={
+            isEditingFromReview ? '저장' : nextStep ? '다음' : '활성화 요청'
+          }
+          onNext={handleNext}
+          // 확인 단계에서 들어온 1단계는 이전 버튼으로 확인 단계에 돌아갈 수 있게 둔다
+          onPrevious={
+            previousStep || isEditingFromReview ? goPrevious : undefined
+          }
+        />
+      </div>
     </>
   );
 };

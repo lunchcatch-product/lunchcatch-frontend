@@ -72,7 +72,7 @@ export const Secondary: Story = {
 // 카드 안의 버튼처럼 색 없이 두는 행동
 export const Outline: Story = {
   args: {
-    children: 'QR 보기',
+    children: '사용하기',
     variant: 'outline',
   },
 };

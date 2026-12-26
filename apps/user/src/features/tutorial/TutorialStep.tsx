@@ -31,7 +31,10 @@ const pages = [
   {
     image: tutorialCoupon,
     title: ['11시에', '쿠폰 받기'],
-    description: ['찜 목록에서 쿠폰을 받은 뒤', '가게에서 QR로 사용하세요'],
+    description: [
+      '찜 목록에서 쿠폰을 받은 뒤',
+      '가게에서 핀 번호로 사용하세요',
+    ],
   },
 ];
 

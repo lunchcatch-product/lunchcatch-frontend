@@ -318,7 +318,7 @@ export const fetchCoupons = async (
 };
 
 // 받은 쿠폰 한 장의 지금 상태 (GET /v1/coupons/{memberCouponId})
-// QR을 보여주는 동안 점주가 스캔해 사용 처리했는지 확인할 때 쓴다
+// 이미 사용한 쿠폰이라는 응답을 받았을 때 사용 시각과 할인 금액을 확인할 때 쓴다
 export const fetchCoupon = async (memberCouponId: number): Promise<Coupon> => {
   if (USE_COUPON_LIST_API) {
     return request<Coupon>(`/v1/coupons/${memberCouponId}`);
@@ -349,70 +349,55 @@ export interface CouponSummary {
 export const fetchCouponSummary = () =>
   request<CouponSummary>('/v1/coupons/summary');
 
-// 가게에서 보여줄 1회용 QR. 서버가 그려 준 QR 이미지와 만료 시각
-export interface QrToken {
-  // <img src>에 바로 넣을 수 있는 이미지 주소 (data URL)
-  imageSrc: string;
-  expiresAt: number;
-}
+// 핀으로 쿠폰을 사용한 결과
+// wrongPin: 핀이 틀림(쿠폰은 그대로), rateLimited: 5분에 5번을 넘김, alreadyUsed: 이미 사용함
+// notUsable: 만료·삭제됐거나 사용 시간이 아니거나 본인 쿠폰이 아님, accountUnavailable: 정지 등 쓸 수 없는 회원 상태
+export type RedeemResult =
+  | { status: 'used'; discountAmount: number; useTime: string }
+  | { status: 'rateLimited'; retryAfterSeconds: number }
+  | { status: 'wrongPin' | 'alreadyUsed' | 'notUsable' | 'accountUnavailable' };
 
-// QR을 쓸 수 있는 시간. 서버도 QR을 만든 시각에서 60초 뒤에 만료시키므로 같은 값으로 둔다
-export const QR_TOKEN_LIFETIME_MS = 60_000;
+// Retry-After를 받지 못했을 때 기다릴 시간. 서버가 횟수를 세는 5분에 맞춘다
+const REDEEM_RETRY_FALLBACK_SECONDS = 300;
 
-// QR 생성은 서버 구현이 끝나 실제 API를 쓴다
-const USE_COUPON_QR_API = true;
-
-interface QrResponse {
-  // QR 이미지 PNG를 Base64로 바꾼 값
-  qrImageBytes: string;
-  // 서버 시계 기준 만료 시각. 휴대폰 시계가 틀리면 어긋나서 화면에서는 쓰지 않는다
-  expireTime: string;
-}
-
-// mock QR 이미지. 서버처럼 이미지로 주려고 QR을 SVG 이미지 주소로 만든다
-// 실제 API를 쓰면 필요 없어서 쓸 때만 불러온다
-const createMockQrImage = async (value: string) => {
-  const [{ createElement }, { renderToStaticMarkup }, { QRCodeSVG }] =
-    await Promise.all([
-      import('react'),
-      import('react-dom/server'),
-      import('qrcode.react'),
-    ]);
-  const svg = renderToStaticMarkup(
-    createElement(QRCodeSVG, { value, size: 256, marginSize: 4 }),
-  );
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-};
-
-// 60초 동안만 쓸 수 있는 QR을 받는다 (POST /v1/coupons/{memberCouponId}:generateQr)
-// 새로 받으면 이전 QR은 바로 쓸 수 없게 된다
-// 만료 시각은 서버 시각 대신 요청을 보낸 휴대폰 시각에 60초를 더해 정한다
-// 휴대폰 시계가 틀려도 60초를 정확히 세고, 서버는 요청을 받은 뒤에 QR을 만들어 화면이 서버보다 먼저 만료된다
-export const fetchQrToken = async (
+// 가게 직원이 입력한 핀으로 쿠폰을 사용한다 (POST /v1/coupons/{memberCouponId}:redeem)
+// 응답을 받지 못했거나 서버 오류면 그대로 던진다. 다시 보내도 두 번 사용되지 않는다
+export const redeemCoupon = async (
   memberCouponId: number,
-): Promise<QrToken> => {
-  const requestedAt = getNow();
-  const expiresAt = requestedAt + QR_TOKEN_LIFETIME_MS;
+  couponPin: string,
+): Promise<RedeemResult> => {
+  try {
+    const { discountAmount, useTime } = await request<{
+      discountAmount: number;
+      useTime: string;
+    }>(`/v1/coupons/${memberCouponId}:redeem`, {
+      method: 'POST',
+      body: { couponPin },
+    });
+    return { status: 'used', discountAmount, useTime };
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
 
-  if (USE_COUPON_QR_API) {
-    const data = await request<QrResponse>(
-      `/v1/coupons/${memberCouponId}:generateQr`,
-      { method: 'POST' },
-    );
-    return {
-      imageSrc: `data:image/png;base64,${data.qrImageBytes}`,
-      expiresAt,
-    };
+    switch (error.code) {
+      case 'COUPON-014':
+        return { status: 'wrongPin' };
+      case 'COUPON-015':
+        return {
+          status: 'rateLimited',
+          retryAfterSeconds:
+            error.retryAfterSeconds ?? REDEEM_RETRY_FALLBACK_SECONDS,
+        };
+      case 'COUPON-012':
+        return { status: 'alreadyUsed' };
+      case 'COUPON-002':
+      case 'COUPON-011':
+        return { status: 'notUsable' };
+      case 'COUPON-003':
+        return { status: 'accountUnavailable' };
+      default:
+        throw error;
+    }
   }
-
-  await wait(MOCK_DELAY_MS);
-
-  return {
-    imageSrc: await createMockQrImage(
-      `lunch-catch:${memberCouponId}:${requestedAt}`,
-    ),
-    expiresAt,
-  };
 };
 
 // 서버가 발급을 거절한 이유를 받기 결과로 바꾼다. 여기 없는 오류는 그대로 올린다

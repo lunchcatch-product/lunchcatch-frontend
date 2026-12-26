@@ -8,13 +8,13 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "lint": "eslint .",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "test": "node --test \"scripts/test-*.mjs\""
   },
   "dependencies": {
     "@repo/ui": "workspace:*",
     "@repo/utils": "workspace:*",
     "lucide-react": "catalog:",
-    "qrcode.react": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-router": "catalog:"

@@ -12,7 +12,7 @@ interface CouponDeleteConfirmProps {
   onConfirm: () => void;
 }
 
-// 쿠폰 삭제 확인. QR 시트 위에 창을 하나 더 띄우지 않고 시트 내용을 이 화면으로 바꾼다
+// 쿠폰 삭제 확인. 핀 입력 시트 위에 창을 하나 더 띄우지 않고 시트 내용을 이 화면으로 바꾼다
 const CouponDeleteConfirm = ({
   coupon,
   errorMessage,
