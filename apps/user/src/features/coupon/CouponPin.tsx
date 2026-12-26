@@ -5,6 +5,7 @@ import { getNow } from '@user/api/clock';
 import { type Coupon, fetchCoupon, redeemCoupon } from '@user/api/coupon';
 import { formatCountdown } from '@user/hooks/useOpenCountdown';
 import ActionButton from '@user/ui/ActionButton/ActionButton';
+import { type FeedbackToastProps } from '@user/ui/FeedbackToast/FeedbackToast';
 
 import {
   formatClock,
@@ -16,6 +17,7 @@ import {
 
 const TICK_MS = 1000;
 const PIN_LENGTH = 4;
+const RESULT_UNKNOWN_MESSAGE = '쿠폰이 사용됐는지 확인하지 못했어요';
 
 const formatDateTime = (isoString: string) =>
   new Date(isoString).toLocaleString('ko-KR', {
@@ -34,7 +36,7 @@ interface PinFormProps {
   onResultUnknownChange: (isUnknown: boolean) => void;
   // isJustUsed: 이 화면에서 방금 사용했는지. 아니면 전에 이미 사용한 쿠폰이다
   onUsed: (coupon: Coupon, isJustUsed: boolean) => void;
-  onUsedAfterClose: () => void;
+  onResultAfterClose: (result: FeedbackToastProps) => void;
 }
 
 // 가게 직원이 손님 휴대폰에 핀을 입력하는 칸. 핀은 이 화면에만 두고 저장하거나 기록하지 않는다
@@ -44,7 +46,7 @@ const PinForm = ({
   isResultUnknown,
   onResultUnknownChange,
   onUsed,
-  onUsedAfterClose,
+  onResultAfterClose,
 }: PinFormProps) => {
   const [pin, setPin] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -57,15 +59,33 @@ const PinForm = ({
     ? '입력 횟수를 넘었어요. 잠시 뒤에 다시 입력해 주세요'
     : errorMessage;
 
-  // 응답을 기다리는 사이 시트를 닫았으면 입력 칸이 없다. 완료 화면을 볼 수 없으니 쿠폰함에 알린다
+  // 응답을 기다리는 사이 시트를 닫았으면 입력 칸이 없다. 결과를 볼 수 없으니 쿠폰함에 알린다
+  const notifyIfClosed = (closedResult: FeedbackToastProps) => {
+    if (!inputRef.current) onResultAfterClose(closedResult);
+  };
+
   const showUsed = (usedCoupon: Coupon, isJustUsed: boolean) => {
     onUsed(usedCoupon, isJustUsed);
-    if (!inputRef.current) onUsedAfterClose();
+    notifyIfClosed(
+      isJustUsed
+        ? { message: '쿠폰을 사용했어요' }
+        : { message: '이미 사용한 쿠폰이에요', tone: 'error' },
+    );
   };
 
   // wasUnknown: 바로 전에 보낸 요청의 결과를 모르는 채로 다시 보내는지
   const submit = async (wasUnknown: boolean) => {
     const result = await redeemCoupon(coupon.memberCouponId, pin);
+
+    if (result.status !== 'used' && result.status !== 'alreadyUsed') {
+      notifyIfClosed({
+        message:
+          result.status === 'rateLimited' && wasUnknown
+            ? RESULT_UNKNOWN_MESSAGE
+            : '쿠폰이 사용되지 않았어요',
+        tone: 'error',
+      });
+    }
 
     switch (result.status) {
       case 'used':
@@ -128,6 +148,7 @@ const PinForm = ({
       setErrorMessage(
         '사용 처리를 확인하지 못했어요. 다시 눌러도 두 번 사용되지 않아요',
       );
+      notifyIfClosed({ message: RESULT_UNKNOWN_MESSAGE, tone: 'error' });
     }
     setIsSubmitting(false);
   };
@@ -194,15 +215,15 @@ interface CouponPinProps {
   coupon: Coupon;
   // 넘기면 시트 오른쪽 위에 닫기(×) 버튼을 둔다
   onClose?: () => void;
-  // 사용 처리가 끝나기 전에 시트를 닫았는데 사용됐을 때 부른다
-  onUsedAfterClose: () => void;
+  // 사용 처리가 끝나기 전에 시트를 닫았으면 그 결과를 알린다
+  onResultAfterClose: (result: FeedbackToastProps) => void;
 }
 
 // 가게 직원이 핀을 입력해 쿠폰을 사용하는 화면. 쿠폰함에서 시트로 띄운다
 const CouponPin = ({
   coupon: listCoupon,
   onClose,
-  onUsedAfterClose,
+  onResultAfterClose,
 }: CouponPinProps) => {
   const [coupon, setCoupon] = useState(listCoupon);
   const [now, setNow] = useState(getNow);
@@ -292,7 +313,7 @@ const CouponPin = ({
           setCoupon(usedCoupon);
           setIsJustUsed(isJust);
         }}
-        onUsedAfterClose={onUsedAfterClose}
+        onResultAfterClose={onResultAfterClose}
       />
     );
   };

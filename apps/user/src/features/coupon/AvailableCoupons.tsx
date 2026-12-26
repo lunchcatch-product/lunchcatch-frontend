@@ -11,7 +11,9 @@ import { useDelayedLoading } from '@user/hooks/useDelayedLoading';
 import { getIssuePhase, type IssuePhase } from '@user/hooks/useOpenCountdown';
 import ActionButton from '@user/ui/ActionButton/ActionButton';
 import EmptyState from '@user/ui/EmptyState/EmptyState';
-import FeedbackToast from '@user/ui/FeedbackToast/FeedbackToast';
+import FeedbackToast, {
+  type FeedbackToastProps,
+} from '@user/ui/FeedbackToast/FeedbackToast';
 import {
   ticketPillClassName,
   ticketPressableClassName,
@@ -59,7 +61,7 @@ const AvailableCoupons = () => {
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<FeedbackToastProps | null>(null);
   // 시트를 닫을 때마다 올린다. 삭제 중에 시트를 닫고 다른 쿠폰을 열면, 앞 삭제의 응답이 새 시트를 건드리지 않게 한다
   const sheetSession = useRef(0);
   const showSkeleton = useDelayedLoading(coupons === undefined);
@@ -72,11 +74,11 @@ const AvailableCoupons = () => {
   }, []);
 
   useEffect(() => {
-    if (!toastMessage) return;
+    if (!toast) return;
 
-    const timer = setTimeout(() => setToastMessage(null), TOAST_DURATION_MS);
+    const timer = setTimeout(() => setToast(null), TOAST_DURATION_MS);
     return () => clearTimeout(timer);
-  }, [toastMessage]);
+  }, [toast]);
 
   useEffect(() => {
     let ignore = false;
@@ -114,7 +116,7 @@ const AvailableCoupons = () => {
     setDeleteError(null);
     try {
       await deleteCoupon(selectedCoupon.memberCouponId);
-      setToastMessage('쿠폰을 삭제했어요');
+      setToast({ message: '쿠폰을 삭제했어요' });
       // 그사이 시트를 닫았으면 시트는 그대로 두고 목록만 다시 받는다
       if (session === sheetSession.current) {
         closeSheet();
@@ -137,9 +139,9 @@ const AvailableCoupons = () => {
     setAttempt((current) => current + 1);
   };
 
-  const toast = toastMessage && (
+  const toastView = toast && (
     <div className="absolute inset-x-0 top-0 z-20 px-page pt-3">
-      <FeedbackToast message={toastMessage} />
+      <FeedbackToast {...toast} />
     </div>
   );
 
@@ -147,7 +149,7 @@ const AvailableCoupons = () => {
     return (
       <div className="relative flex flex-1 flex-col">
         {/* 마지막 쿠폰을 쓰거나 지워 목록이 비어도 결과를 알린다 */}
-        {toast}
+        {toastView}
         <EmptyState
           description={EMPTY_DESCRIPTIONS[getIssuePhase(now)]}
           image={mascotCouponEmpty}
@@ -163,7 +165,7 @@ const AvailableCoupons = () => {
 
   return (
     <div className="relative px-page pt-4 pb-6">
-      {toast}
+      {toastView}
       {coupons === null && <CouponLoadError onRetry={retry} />}
       {coupons === undefined && (
         <>
@@ -238,8 +240,8 @@ const AvailableCoupons = () => {
             coupon={selectedCoupon}
             key={selectedCoupon.memberCouponId}
             onClose={closeSheet}
-            onUsedAfterClose={() => {
-              setToastMessage('쿠폰을 사용했어요');
+            onResultAfterClose={(result) => {
+              setToast(result);
               setAttempt((current) => current + 1);
             }}
           />
