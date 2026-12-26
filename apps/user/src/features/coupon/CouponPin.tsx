@@ -29,7 +29,11 @@ const formatDateTime = (isoString: string) =>
 interface PinFormProps {
   coupon: Coupon;
   now: number;
-  onCouponChange: (coupon: Coupon) => void;
+  // 앞서 보낸 요청의 결과를 아직 모르는지 (응답 대기 중이거나 응답을 받지 못함)
+  isResultUnknown: boolean;
+  onResultUnknownChange: (isUnknown: boolean) => void;
+  // isJustUsed: 이 화면에서 방금 사용했는지. 아니면 전에 이미 사용한 쿠폰이다
+  onUsed: (coupon: Coupon, isJustUsed: boolean) => void;
   onUsedAfterClose: () => void;
 }
 
@@ -37,7 +41,9 @@ interface PinFormProps {
 const PinForm = ({
   coupon,
   now,
-  onCouponChange,
+  isResultUnknown,
+  onResultUnknownChange,
+  onUsed,
   onUsedAfterClose,
 }: PinFormProps) => {
   const [pin, setPin] = useState('');
@@ -52,47 +58,57 @@ const PinForm = ({
     : errorMessage;
 
   // 응답을 기다리는 사이 시트를 닫았으면 입력 칸이 없다. 완료 화면을 볼 수 없으니 쿠폰함에 알린다
-  // 시트는 열려 있고 사용 시간만 끝나도 입력 칸이 없어서, 완료 화면은 늘 바꿔 둔다
-  const showUsed = (usedCoupon: Coupon) => {
-    onCouponChange(usedCoupon);
+  const showUsed = (usedCoupon: Coupon, isJustUsed: boolean) => {
+    onUsed(usedCoupon, isJustUsed);
     if (!inputRef.current) onUsedAfterClose();
   };
 
-  const submit = async () => {
+  // wasUnknown: 바로 전에 보낸 요청의 결과를 모르는 채로 다시 보내는지
+  const submit = async (wasUnknown: boolean) => {
     const result = await redeemCoupon(coupon.memberCouponId, pin);
 
     switch (result.status) {
       case 'used':
-        showUsed({
-          ...coupon,
-          state: 'USED',
-          discountAmount: result.discountAmount,
-          useTime: result.useTime,
-        });
+        showUsed(
+          {
+            ...coupon,
+            state: 'USED',
+            discountAmount: result.discountAmount,
+            useTime: result.useTime,
+          },
+          true,
+        );
         return;
       case 'alreadyUsed':
-        // 앞선 요청이 성공했는데 응답만 받지 못했을 수 있어 사용 완료로 바꾼다. 사용 시각은 조회되면 함께 보여준다
+        // 앞선 요청의 응답을 받지 못했으면 그 요청이 성공한 것이다. 아니면 다른 휴대폰 등에서 이미 쓴 쿠폰이라,
+        // 직원이 할인을 두 번 해 주지 않게 방금 사용한 것과 다르게 보여준다. 사용 시각은 조회되면 함께 보여준다
         showUsed(
           await fetchCoupon(coupon.memberCouponId).catch((): Coupon => ({
             ...coupon,
             state: 'USED',
           })),
+          wasUnknown,
         );
         return;
       case 'rateLimited':
+        // 서버가 쿠폰을 보지 않고 거절했으므로 앞선 요청의 결과는 여전히 모른다
+        onResultUnknownChange(wasUnknown);
         setPin('');
         setLockedUntil(getNow() + result.retryAfterSeconds * 1000);
         return;
       case 'wrongPin':
+        onResultUnknownChange(false);
         setPin('');
         setErrorMessage('핀 번호가 맞지 않아요. 다시 입력해 주세요');
         inputRef.current?.focus();
         return;
       case 'notUsable':
+        onResultUnknownChange(false);
         setPin('');
         setErrorMessage('지금은 사용할 수 없는 쿠폰이에요');
         return;
       case 'accountUnavailable':
+        onResultUnknownChange(false);
         setPin('');
         setErrorMessage('지금 계정으로는 쿠폰을 사용할 수 없어요');
     }
@@ -104,8 +120,9 @@ const PinForm = ({
 
     setIsSubmitting(true);
     setErrorMessage(null);
+    onResultUnknownChange(true);
     try {
-      await submit();
+      await submit(isResultUnknown);
     } catch {
       // 핀을 남겨 두어 직원을 다시 부르지 않고 그대로 다시 보낼 수 있게 한다
       setErrorMessage(
@@ -189,6 +206,8 @@ const CouponPin = ({
 }: CouponPinProps) => {
   const [coupon, setCoupon] = useState(listCoupon);
   const [now, setNow] = useState(getNow);
+  const [isResultUnknown, setIsResultUnknown] = useState(false);
+  const [isJustUsed, setIsJustUsed] = useState(false);
 
   // 남은 시간과 사용 시작·만료 시각을 1초마다 다시 확인한다
   useEffect(() => {
@@ -204,14 +223,16 @@ const CouponPin = ({
           className="flex min-h-60 flex-col items-center justify-center gap-3 text-center"
           role="status"
         >
-          <CircleCheck
-            aria-hidden="true"
-            className="size-12 text-status-success-fg"
-          />
+          {isJustUsed && (
+            <CircleCheck
+              aria-hidden="true"
+              className="size-12 text-status-success-fg"
+            />
+          )}
           <p className="text-h3-mobile font-bold text-text-primary">
-            사용 완료!
+            {isJustUsed ? '사용 완료!' : '이미 사용한 쿠폰이에요'}
           </p>
-          {coupon.discountAmount !== null && (
+          {isJustUsed && coupon.discountAmount !== null && (
             <p className="text-body-mobile font-bold text-text-brand">
               {formatPrice(coupon.discountAmount)} 할인
             </p>
@@ -224,7 +245,11 @@ const CouponPin = ({
       );
     }
 
-    if (coupon.state === 'EXPIRED' || now >= Date.parse(coupon.usableEndTime)) {
+    // 결과를 모르는 요청이 있으면 시간이 지나도 입력 칸을 남겨, 다시 눌러 사용됐는지 확인할 수 있게 한다
+    if (
+      coupon.state === 'EXPIRED' ||
+      (now >= Date.parse(coupon.usableEndTime) && !isResultUnknown)
+    ) {
       return (
         <div className="flex min-h-60 flex-col items-center justify-center gap-3 text-center">
           <p className="text-h3-mobile font-bold text-text-primary">
@@ -261,7 +286,12 @@ const CouponPin = ({
       <PinForm
         coupon={coupon}
         now={now}
-        onCouponChange={setCoupon}
+        isResultUnknown={isResultUnknown}
+        onResultUnknownChange={setIsResultUnknown}
+        onUsed={(usedCoupon, isJust) => {
+          setCoupon(usedCoupon);
+          setIsJustUsed(isJust);
+        }}
         onUsedAfterClose={onUsedAfterClose}
       />
     );
