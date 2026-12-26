@@ -5,7 +5,7 @@ import type { ApiResult } from './types';
 
 // 입점 신청부터 가게 최종 등록까지 회원가입 플로우의 단계별 입력값과 단계 저장 (docs/requirements-owner.md)
 
-export type TermsId = 'service' | 'paidService' | 'privacy' | 'location';
+export type TermsId = 'service' | 'paidService' | 'privacy';
 
 export interface TermsSection {
   heading: string;
@@ -27,7 +27,6 @@ export interface TermsStepValues {
   service: boolean;
   paidService: boolean;
   privacy: boolean;
-  location: boolean;
 }
 
 // API 연동 전까지 mock 약관 목록을 쓴다. 연동하면 서버에서 버전과 함께 받아온다
@@ -582,7 +581,6 @@ export const getSignupProgress = async (): Promise<
             service: isTermsCompleted,
             paidService: isTermsCompleted,
             privacy: isTermsCompleted,
-            location: isTermsCompleted,
           },
           store: {
             name: data.name ?? '',
