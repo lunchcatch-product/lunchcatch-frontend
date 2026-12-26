@@ -3,6 +3,7 @@ import { Input, SegmentedControl } from '@repo/ui';
 import { Info, Minus, Plus, RotateCw } from 'lucide-react';
 
 import {
+  COUPON_PIN_LENGTH,
   type CouponStepValues,
   type DiscountTarget,
   type DiscountType,
@@ -449,7 +450,7 @@ const UsableTimeField = ({ from, onChange, until }: UsableTimeFieldProps) => {
   );
 };
 
-// 등록 1단계: 할인 대상, 할인 유형과 값, 하루 선착순 수량, 사용 가능 시간
+// 등록 1단계: 할인 대상, 할인 유형과 값, 하루 선착순 수량, 사용 가능 시간, 쿠폰 핀
 export const CouponStep = () => {
   const { updateStepValues, values } = useCampaignForm();
   const { coupon } = values;
@@ -638,6 +639,26 @@ export const CouponStep = () => {
         <Info aria-hidden="true" className="size-4 shrink-0" />
         선착순 오픈은 매일 {ISSUE_OPEN_TIME}이에요
       </p>
+
+      <FieldGroup
+        description="손님이 쿠폰을 쓸 때 사장님이나 직원이 손님 휴대폰에 입력하는 번호예요. 활성화를 요청한 뒤에는 바꿀 수 없어요."
+        legend="쿠폰 핀 번호"
+      >
+        <Input
+          aria-label="쿠폰 핀 번호"
+          autoComplete="off"
+          inputMode="numeric"
+          onChange={(event) =>
+            update({
+              couponPin: event.target.value
+                .replace(/\D/g, '')
+                .slice(0, COUPON_PIN_LENGTH),
+            })
+          }
+          placeholder="숫자 4자리"
+          value={coupon.couponPin}
+        />
+      </FieldGroup>
 
       <FieldGroup
         description="이 금액 이상 주문해야 쿠폰을 쓸 수 있어요. 비워 두면 주문 금액과 상관없이 쓸 수 있어요."

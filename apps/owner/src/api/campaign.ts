@@ -55,6 +55,7 @@ export interface CouponStepValues {
 }
 
 export const NOTICE_MAX_LENGTH = 500;
+export const COUPON_PIN_LENGTH = 4;
 
 // 반경 단위는 m
 export type ExposureRadius = 500 | 1000 | 2000 | 3000;
@@ -209,7 +210,10 @@ export const isValidDiscountValue = ({
 export const isValidIssueLimit = (issueLimit: number | null) =>
   issueLimit !== null && Number.isInteger(issueLimit) && issueLimit >= 1;
 
-// 쿠폰 조건 필수 항목별 입력 완료 여부 (할인 대상, 할인 값, 발급 수량, 사용 가능 시간).
+export const isValidCouponPin = (couponPin: string) =>
+  /^[0-9]{4}$/.test(couponPin);
+
+// 쿠폰 조건 필수 항목별 입력 완료 여부 (할인 대상, 할인 값, 발급 수량, 사용 가능 시간, 쿠폰 핀).
 // 할인 대상과 할인 유형의 조합 검사는 할인 대상 항목에 합친다
 export const getCouponRequiredChecks = (coupon: CouponStepValues) => [
   isAllowedDiscount(coupon) &&
@@ -217,6 +221,7 @@ export const getCouponRequiredChecks = (coupon: CouponStepValues) => [
   isValidDiscountValue(coupon),
   isValidIssueLimit(coupon.issueLimit),
   isValidUsableTime(coupon.usableFrom, coupon.usableUntil),
+  isValidCouponPin(coupon.couponPin),
 ];
 
 export const isCouponStepComplete = (coupon: CouponStepValues) =>
