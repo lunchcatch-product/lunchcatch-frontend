@@ -40,7 +40,6 @@ catalog:
   lucide-react: ^1.47.0
   playwright: ^1.63.0
   prettier: ^3.9.8
-  qrcode.react: ^4.2.0
   react: ^19.2.8
   react-dom: ^19.2.8
   react-router: ^8.4.0
