@@ -54,6 +54,7 @@ const activeCampaign: Campaign = {
 const activeToday: CampaignTodayPerformance = {
   issuedCount: 24,
   redeemedCount: 12,
+  billedImpressionCount: 280,
   reservedPoints: 10000,
   spentPoints: 2800,
 };
@@ -162,6 +163,7 @@ export const NothingIssued: Story = {
     todayPerformance: withToday({
       issuedCount: 0,
       redeemedCount: 0,
+      billedImpressionCount: 0,
       reservedPoints: 10000,
       spentPoints: 0,
     }),
@@ -174,6 +176,7 @@ export const OverIssued: Story = {
     todayPerformance: withToday({
       issuedCount: 55,
       redeemedCount: 30,
+      billedImpressionCount: 980,
       reservedPoints: 10000,
       spentPoints: 9800,
     }),

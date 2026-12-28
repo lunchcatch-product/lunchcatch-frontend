@@ -215,6 +215,10 @@ const CampaignContent = ({
       {today && (
         <DetailSection title="오늘 실적">
           <DetailRow
+            label="과금된 노출"
+            value={`${formatNumber(today.billedImpressionCount)}회`}
+          />
+          <DetailRow
             label="쿠폰 발급"
             value={`${formatNumber(today.issuedCount)} / ${formatNumber(coupon.issueLimit ?? 0)}장`}
           />
