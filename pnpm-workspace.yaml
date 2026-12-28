@@ -10,10 +10,10 @@ catalog:
   '@chromatic-com/storybook': ^5.3.1
   '@eslint/js': ^10.0.1
   '@rolldown/plugin-babel': ^0.2.3
-  '@storybook/addon-a11y': ^10.6.0
-  '@storybook/addon-docs': ^10.6.0
-  '@storybook/addon-vitest': ^10.6.0
-  '@storybook/react-vite': ^10.6.0
+  '@storybook/addon-a11y': ^10.6.10
+  '@storybook/addon-docs': ^10.6.10
+  '@storybook/addon-vitest': ^10.6.10
+  '@storybook/react-vite': ^10.6.10
   '@tailwindcss/vite': ^4.3.3
   '@tanstack/react-virtual': ^3.14.22
   # 2.10.0은 나온 지 하루라 그 전 버전으로 고정한다. 올릴 때는 나온 지 2주 넘은 버전으로
@@ -25,14 +25,14 @@ catalog:
   '@vitejs/plugin-react': ^6.1.1
   '@vitest/browser-playwright': ^4.1.11
   '@vitest/coverage-v8': ^4.1.11
-  axios: ^1.20.0
+  axios: ^1.22.0
   babel-plugin-react-compiler: ^1.0.0
   eslint: ^10.11.0
   eslint-config-prettier: ^10.1.8
   eslint-plugin-react-hooks: ^7.1.1
   eslint-plugin-react-refresh: ^0.5.6
   eslint-plugin-simple-import-sort: ^14.0.0
-  eslint-plugin-storybook: ^10.6.0
+  eslint-plugin-storybook: ^10.6.10
   globals: ^17.12.0
   husky: ^9.1.7
   lint-staged: ^17.5.1
@@ -41,11 +41,11 @@ catalog:
   prettier: ^3.9.8
   react: ^19.2.8
   react-dom: ^19.2.8
-  react-router: ^8.4.0
-  storybook: ^10.6.0
+  react-router: ^8.5.4
+  storybook: ^10.6.10
   tailwindcss: ^4.3.3
   turbo: ^2.11.4
   typescript: ~6.0.2
   typescript-eslint: ^8.69.0
-  vite: ^8.3.0
+  vite: ^8.3.8
   vitest: ^4.1.11
