@@ -115,6 +115,8 @@ export type CampaignStepKey = keyof CampaignValues;
 export interface CampaignTodayPerformance {
   issuedCount: number;
   redeemedCount: number;
+  // 오늘 지금까지 과금된 노출 수. 과금되지 않은 노출이 빠져 다음 날 리포트의 노출 수와 다를 수 있다
+  billedImpressionCount: number;
   // 그날 적용 하루 예산(00:00 예약액). 잔액이 모자라면 설정한 하루 예산보다 적다
   reservedPoints: number;
   spentPoints: number;
@@ -595,7 +597,12 @@ interface CouponSummaryResponse {
 }
 
 interface SpendSummaryResponse {
-  items: { campaignId: number; spentPoint: number; reservedPoint: number }[];
+  items: {
+    campaignId: number;
+    impressionCount: number;
+    spentPoint: number;
+    reservedPoint: number;
+  }[];
 }
 
 const fetchCampaignFunnel = (id: string, period: PerformancePeriod) =>
@@ -608,7 +615,7 @@ const fetchCouponSummary = (id: string, period: PerformancePeriod) =>
     `/v1/owner/campaigns/${encodeURIComponent(id)}/coupons/summary?${new URLSearchParams({ ...period })}`,
   );
 
-// 기간 안의 이 캠페인 소진·예약 포인트. 소진이 없으면 줄이 오지 않아 0으로 본다
+// 기간 안의 이 캠페인 과금 노출 수와 소진·예약 포인트. 소진이 없으면 줄이 오지 않아 0으로 본다
 const fetchSpendSummary = async (id: string, period: PerformancePeriod) => {
   const params = new URLSearchParams({
     ...period,
@@ -621,6 +628,7 @@ const fetchSpendSummary = async (id: string, period: PerformancePeriod) => {
   const item = items.find(({ campaignId }) => String(campaignId) === id);
 
   return {
+    impressionCount: item?.impressionCount ?? 0,
     spentPoint: item?.spentPoint ?? 0,
     reservedPoint: item?.reservedPoint ?? 0,
   };
@@ -658,6 +666,7 @@ export const getCampaignTodayPerformance = async (
       data: {
         issuedCount: coupons.issuedCount,
         redeemedCount: coupons.usedCount,
+        billedImpressionCount: spend.impressionCount,
         reservedPoints: spend.reservedPoint,
         spentPoints: spend.spentPoint,
       },
